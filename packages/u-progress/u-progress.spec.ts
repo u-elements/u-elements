@@ -7,7 +7,7 @@ import {
 } from "../suite";
 import { expect, test } from "../test";
 import type { HarnessConfig, LabelMode } from "./u-progress.harness";
-import { progressSuite } from "./u-progress.suite";
+import { expectPercent, isIOS, progressSuite } from "./u-progress.suite";
 
 // Runs the shared suite (u-progress.suite.ts) against the vanilla DOM harness page (frameworks/vanilla/test.html?component=u-progress).
 // The tests below need raw DOM access and have no equivalent in the harness
@@ -82,7 +82,7 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).toHaveJSProperty("value", 5);
 		await expect(progress).toHaveJSProperty("max", 10);
 		await expect(progress).toHaveJSProperty("position", 0.5);
-		await expect(progress).toHaveAttribute("aria-valuenow", "50");
+		await expectPercent(progress, 50);
 	});
 
 	test("uses native defaults when attributes are missing", async ({ page }) => {
@@ -93,7 +93,7 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).toHaveJSProperty("value", 0);
 		await expect(progress).toHaveJSProperty("max", 1);
 		await expect(progress).toHaveJSProperty("position", -1);
-		await expect(progress).not.toHaveAttribute("aria-valuenow");
+		await expectPercent(progress, null);
 	});
 
 	test("reflects value and max changes", async ({ page }) => {
@@ -106,10 +106,15 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).toHaveJSProperty("position", 0.5);
 		await expect(progress).toHaveAttribute("value", "5");
 		await expect(progress).toHaveAttribute("max", "10");
-		await expect(progress).toHaveAttribute("aria-valuemin", "0");
-		await expect(progress).toHaveAttribute("aria-valuemax", "100");
+		if (isIOS()) {
+			await expect(progress).not.toHaveAttribute("aria-valuemin"); // iOS uses role="img", see u-progress.ts
+			await expect(progress).not.toHaveAttribute("aria-valuemax");
+		} else {
+			await expect(progress).toHaveAttribute("aria-valuemin", "0");
+			await expect(progress).toHaveAttribute("aria-valuemax", "100");
+		}
 		await expect(progress).toHaveAttribute("aria-busy", "false");
-		await expect(progress).toHaveAttribute("aria-valuenow", "50");
+		await expectPercent(progress, 50);
 
 		await progress.evaluate((node) => {
 			const el = node as HTMLProgressElement;
@@ -120,7 +125,7 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).toHaveJSProperty("max", 20);
 		await expect(progress).toHaveJSProperty("value", 20);
 		await expect(progress).toHaveJSProperty("position", 1);
-		await expect(progress).toHaveAttribute("aria-valuenow", "100");
+		await expectPercent(progress, 100);
 	});
 
 	test("falls back to indeterminate when value is removed", async ({
@@ -138,7 +143,7 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).toHaveJSProperty("position", -1);
 		await expect(progress).toHaveAttribute("aria-busy", "true");
 		await expect(progress).not.toHaveAttribute("value");
-		await expect(progress).not.toHaveAttribute("aria-valuenow");
+		await expectPercent(progress, null);
 	});
 
 	test("clamps value and max to valid values", async ({ page }) => {
@@ -149,7 +154,7 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).toHaveJSProperty("value", 0);
 		await expect(progress).toHaveJSProperty("max", 1);
 		await expect(progress).toHaveJSProperty("position", 0);
-		await expect(progress).toHaveAttribute("aria-valuenow", "0");
+		await expectPercent(progress, 0);
 	});
 
 	test("clamps position when value exceeds max", async ({ page }) => {
@@ -160,7 +165,7 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).toHaveJSProperty("value", 20);
 		await expect(progress).toHaveJSProperty("max", 20);
 		await expect(progress).toHaveJSProperty("position", 1);
-		await expect(progress).toHaveAttribute("aria-valuenow", "100");
+		await expectPercent(progress, 100);
 	});
 
 	test("rejects invalid value and max assignments", async ({ page }) => {
@@ -186,7 +191,7 @@ test.describe("UHTMLProgressElement", () => {
 
 		await expect(progress).toHaveJSProperty("value", 5);
 		await expect(progress).toHaveJSProperty("max", 10);
-		await expect(progress).toHaveAttribute("aria-valuenow", "50");
+		await expectPercent(progress, 50);
 	});
 
 	test("removes value and max when set to null or undefined", async ({
@@ -202,7 +207,7 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).not.toHaveAttribute("value");
 		await expect(progress).toHaveJSProperty("position", -1);
 		await expect(progress).toHaveAttribute("aria-busy", "true");
-		await expect(progress).not.toHaveAttribute("aria-valuenow");
+		await expectPercent(progress, null);
 
 		await progress.evaluate((node) => {
 			const el = node as HTMLProgressElement;
@@ -256,7 +261,7 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).toHaveJSProperty("value", 5);
 		await expect(progress).toHaveJSProperty("max", 10);
 		await expect(progress).toHaveJSProperty("position", 0.5);
-		await expect(progress).toHaveAttribute("aria-valuenow", "50");
+		await expectPercent(progress, 50);
 	});
 
 	test("exposes associated labels", async ({ page }) => {
@@ -282,12 +287,9 @@ test.describe("UHTMLProgressElement", () => {
 		);
 
 		const progress = page.locator("u-progress");
-		const browser = test.info().project.name;
-		const isIOS = browser === "Mobile Safari";
-
-		await expect(progress).toHaveRole(isIOS ? "img" : "progressbar");
+		await expect(progress).toHaveRole(isIOS() ? "img" : "progressbar");
 		await expect(progress).toHaveAccessibleName(
-			isIOS ? "Label 1 (50%)" : "Label 1",
+			isIOS() ? "Label 1 (50%)" : "Label 1",
 		);
 	});
 
@@ -298,9 +300,8 @@ test.describe("UHTMLProgressElement", () => {
 			<label for="p">Label 2</label>
 			<u-progress id="p" value="5" max="10"></u-progress>`,
 		);
-		const isIOS = test.info().project.name === "Mobile Safari";
 		await expect(page.locator("u-progress")).toHaveAccessibleName(
-			isIOS ? "Label 1 Label 2 (50%)" : "Label 1 Label 2",
+			isIOS() ? "Label 1 Label 2 (50%)" : "Label 1 Label 2",
 		);
 	});
 
@@ -308,7 +309,6 @@ test.describe("UHTMLProgressElement", () => {
 		page,
 	}) => {
 		const progress = page.locator("u-progress");
-		const isIOS = test.info().project.name === "Mobile Safari";
 		const cases = [
 			['aria-label="Aria" aria-labelledby="heading"', "Heading"],
 			['aria-label="Aria"', "Aria"],
@@ -323,7 +323,7 @@ test.describe("UHTMLProgressElement", () => {
 				<u-progress id="p" value="5" max="10" ${attrs}></u-progress>`,
 			); // Separate mounts, so each case is read from markup
 			await expect(progress).toHaveAccessibleName(
-				isIOS ? `${name} (50%)` : name,
+				isIOS() ? `${name} (50%)` : name,
 			);
 		}
 	});
@@ -339,8 +339,7 @@ test.describe("UHTMLProgressElement", () => {
 			<u-progress id="p" value="5" max="10" aria-label="Aria" aria-labelledby="heading"></u-progress>`,
 		);
 		const progress = page.locator("u-progress");
-		const isIOS = test.info().project.name === "Mobile Safari";
-		const name = (text: string) => (isIOS ? `${text} (50%)` : text);
+		const name = (text: string) => (isIOS() ? `${text} (50%)` : text);
 
 		await expect(progress).toHaveAccessibleName(name("Heading"));
 		await expect(progress).toHaveAttribute("aria-labelledby", "p"); // Self-reference, so the name comes from aria-label
@@ -378,7 +377,7 @@ test.describe("UHTMLProgressElement", () => {
 		await expect(progress).toHaveJSProperty("max", 1);
 		await expect(progress).toHaveJSProperty("position", -1);
 		await expect(progress).toHaveAttribute("aria-busy", "true");
-		await expect(progress).not.toHaveAttribute("aria-valuenow");
+		await expectPercent(progress, null);
 		await expect(progress).toHaveAttribute("style", /--percentage:\s*0%/);
 	});
 
@@ -394,6 +393,6 @@ test.describe("UHTMLProgressElement", () => {
 		});
 
 		await expect(progress).toHaveJSProperty("position", 0.25);
-		await expect(progress).toHaveAttribute("aria-valuenow", "25");
+		await expectPercent(progress, 25);
 	});
 });

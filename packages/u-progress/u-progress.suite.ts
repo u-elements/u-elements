@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { gotoHarness, harnessHelpers } from "../suite";
 import { expect, test } from "../test";
 import type { HarnessConfig, LabelMode } from "./u-progress.harness";
@@ -14,6 +15,32 @@ export type SuiteOptions = {
 };
 
 const { render, update } = harnessHelpers<HarnessConfig>();
+
+export const isIOS = () => test.info().project.name === "Mobile Safari";
+
+/**
+ * Asserts the percentage as the platform exposes it: aria-valuenow, or on iOS (role="img", see u-progress.ts)
+ * a "(50%)" suffix on aria-label. null asserts indeterminate, where neither is written
+ */
+export const expectPercent = async (
+	progress: Locator,
+	percent: number | null,
+) => {
+	const suffix = /\(\d+%\)$/;
+	if (percent === null) {
+		await expect(progress).not.toHaveAttribute("aria-valuenow");
+		if (isIOS())
+			await expect(progress).not.toHaveAttribute("aria-label", suffix);
+	} else if (isIOS()) {
+		await expect(progress).not.toHaveAttribute("aria-valuenow");
+		await expect(progress).toHaveAttribute(
+			"aria-label",
+			new RegExp(`\\(${percent}%\\)$`),
+		);
+	} else {
+		await expect(progress).toHaveAttribute("aria-valuenow", `${percent}`);
+	}
+};
 
 export const progressSuite = ({
 	url = "test.html?component=u-progress",
@@ -32,18 +59,18 @@ export const progressSuite = ({
 			await expect(progress).toHaveJSProperty("position", 0.5);
 			await expect(progress).toHaveAttribute("value", "5");
 			await expect(progress).toHaveAttribute("max", "10");
-			await expect(progress).toHaveAttribute("aria-valuenow", "50");
+			await expectPercent(progress, 50);
 			await expect(progress).toHaveAttribute("aria-busy", "false");
 			await expect(progress).toHaveAttribute("style", /--percentage:\s*50%/);
 
 			await update(page, { value: "7.5" }); // Strings are coerced like the native element does
 			await expect(progress).toHaveJSProperty("value", 7.5);
-			await expect(progress).toHaveAttribute("aria-valuenow", "75");
+			await expectPercent(progress, 75);
 
 			await update(page, { max: "20" });
 			await expect(progress).toHaveJSProperty("max", 20);
 			await expect(progress).toHaveJSProperty("position", 0.375);
-			await expect(progress).toHaveAttribute("aria-valuenow", "38");
+			await expectPercent(progress, 38);
 		});
 
 		test("updates as the value changes from state", async ({ page }) => {
@@ -52,10 +79,7 @@ export const progressSuite = ({
 
 			for (const value of [1, 2, 3, 4]) {
 				await update(page, { value });
-				await expect(progress).toHaveAttribute(
-					"aria-valuenow",
-					`${value * 25}`,
-				);
+				await expectPercent(progress, value * 25);
 				await expect(progress).toHaveAttribute(
 					"style",
 					new RegExp(`--percentage:\\s*${value * 25}%`),
@@ -73,17 +97,15 @@ export const progressSuite = ({
 				await expect(progress).not.toHaveAttribute("value");
 				await expect(progress).toHaveJSProperty("position", -1);
 				await expect(progress).toHaveAttribute("aria-busy", "true");
-				await expect(progress).not.toHaveAttribute("aria-valuenow");
+				await expectPercent(progress, null);
+				await expect(progress).toHaveAccessibleName("Loading"); // No "(0%)" on iOS, as there is no progress to announce
 			};
 
 			await render(page, { value: null });
 			await indeterminate();
 
 			await update(page, { value: 3 });
-			await expect(page.locator("u-progress")).toHaveAttribute(
-				"aria-valuenow",
-				"30",
-			);
+			await expectPercent(page.locator("u-progress"), 30);
 			await expect(page.locator("u-progress")).toHaveAttribute(
 				"aria-busy",
 				"false",
@@ -102,8 +124,7 @@ export const progressSuite = ({
 		test("is labelled through every label pattern", async ({ page }) => {
 			await render(page, { label: "for" });
 			const progress = page.locator("u-progress");
-			const isIOS = test.info().project.name === "Mobile Safari";
-			const name = (text: string) => (isIOS ? `${text} (50%)` : text);
+			const name = (text: string) => (isIOS() ? `${text} (50%)` : text);
 
 			await expect(progress).toHaveAccessibleName(name("Loading"));
 			expect(
@@ -137,8 +158,7 @@ export const progressSuite = ({
 			});
 			await render(page, { label: "aria-labelledby" });
 			const progress = page.locator("u-progress");
-			const isIOS = test.info().project.name === "Mobile Safari";
-			const name = (text: string) => (isIOS ? `${text} (50%)` : text);
+			const name = (text: string) => (isIOS() ? `${text} (50%)` : text);
 
 			await expect(progress).toHaveAccessibleName(name("Loading"));
 			await update(page, {
@@ -156,16 +176,14 @@ export const progressSuite = ({
 		test("recomputes the label when the value changes", async ({ page }) => {
 			await render(page, { label: "aria-label", value: 2, max: 10 });
 			const progress = page.locator("u-progress");
-			const isIOS = test.info().project.name === "Mobile Safari";
-
 			await expect(progress).toHaveAccessibleName(
-				isIOS ? "Loading (20%)" : "Loading",
+				isIOS() ? "Loading (20%)" : "Loading",
 			);
 			await update(page, { value: 9 });
 			await expect(progress).toHaveAccessibleName(
-				isIOS ? "Loading (90%)" : "Loading",
+				isIOS() ? "Loading (90%)" : "Loading",
 			);
-			await expect(progress).toHaveAttribute("aria-valuenow", "90");
+			await expectPercent(progress, 90);
 		});
 
 		test("hides and shows from state", async ({ page }) => {
@@ -186,10 +204,10 @@ export const progressSuite = ({
 			await update(page, { mounted: false });
 			await expect(progress).toHaveCount(0);
 			await update(page, { mounted: true });
-			await expect(progress).toHaveAttribute("aria-valuenow", "75");
+			await expectPercent(progress, 75);
 			await expect(progress).toHaveAttribute("role", /progressbar|img/);
 			await update(page, { value: 4 });
-			await expect(progress).toHaveAttribute("aria-valuenow", "100");
+			await expectPercent(progress, 100);
 		});
 
 		test("handles multiple u-progress on same page", async ({ page }) => {
@@ -200,11 +218,11 @@ export const progressSuite = ({
 			const first = page.locator("#progress");
 			const second = page.locator("#second");
 
-			await expect(first).toHaveAttribute("aria-valuenow", "25");
-			await expect(second).toHaveAttribute("aria-valuenow", "75");
+			await expectPercent(first, 25);
+			await expectPercent(second, 75);
 			await update(page, { value: 2 }, 1);
-			await expect(second).toHaveAttribute("aria-valuenow", "50");
-			await expect(first).toHaveAttribute("aria-valuenow", "25");
+			await expectPercent(second, 50);
+			await expectPercent(first, 25);
 		});
 
 		test("keeps the id used by the label when written from state", async ({

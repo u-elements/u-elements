@@ -38,7 +38,7 @@ export const UHTMLElement =
  * attr
  * @description Utility to quickly get, set and remove attributes
  * @param el The Element to read/write attributes from
- * @param name The attribute name to get, set or remove, or a object to set multiple attributes
+ * @param name The attribute name to get, set or remove
  * @param value A valid attribute value or null to remove attribute
  */
 export const attr = (
@@ -138,9 +138,10 @@ export const getRoot = (node: Node): Document | ShadowRoot => {
  * getFocused
  * @description Helper to get focused element, since testing environments such as jest/jsdom does not support .matches(":focus") or .matches(":focus-within")
  * @param node The target node
- * @return The Element with focus in the current root
+ * @return The Element with focus
  */
-export const getFocused = (node: Node) => getRoot(node).activeElement;
+export const getFocused = (node: Node & { _root?: ShadowRoot | Document }) =>
+	(node._root || getRoot(node)).activeElement || document.activeElement;
 
 /**
  * getInputLabel
@@ -160,6 +161,7 @@ export const getInputLabel = (
 		label?.trim(),
 		join(Array.from((el as HTMLInputElement).labels || [], text)),
 	].find(Boolean) || "";
+
 // biome-ignore lint: using innerText to only get visual text
 const text = (el?: HTMLElement | null) => el?.innerText?.trim() || "";
 const join = (texts?: string[]) => texts?.filter(Boolean).join(" ");
@@ -294,7 +296,7 @@ export const onFocusLeave = (
 			pending = undefined;
 			if (isInside(getFocused(el))) return;
 			if (IS_SAMSUNGINTERNET && document.activeElement === document.body)
-				return; // Focus went nowhere, see description. document.activeElement, as getFocused returns null for a shadow root when focus is outside it
+				return;
 			fn();
 		}, 0); // Delay to allow focus to be set on new element
 	};
@@ -337,13 +339,16 @@ export const declarativeShadowRoot = (style: string, slot = "<slot></slot>") =>
  */
 export const getText = (el?: Node | null) => el?.textContent?.trim() || "";
 
+// JSDOM does not support CSS.escape
+export const escCSS = (str = "") => window.CSS?.escape?.(str) || str;
+
 /**
  * srText
  * @description Get a screen reader text from the --sr-<key> CSS custom property, so consumers can translate through CSS.
  * Inherited, so a translation can be set once on :root or :lang(). The value must be a quoted string, as it is also used as alternative text in content.
  * Read on demand, as the computed style can not be observed for changes
  */
-export const srText = (el: Element, key: string, fallback: string): string => {
+export const srText = (el: Element, key: string, fallback = key): string => {
 	const value = getComputedStyle(el).getPropertyValue(`--sr-${key}`).trim();
 	const quote = value[0];
 	const quoted = (quote === '"' || quote === "'") && value.endsWith(quote);
@@ -377,6 +382,31 @@ export const ariaNotify = (text?: string) => {
 	}
 	// Note: Narrator has a minor "hiccup" when using aria-live, as it starts announcing native commands first
 	// Note: Firefox with NVDA needs 2000ms to fully announce
+};
+
+const SUPPORTS_REFLECT =
+	isBrowser() &&
+	((r) => attr(Object.assign(tag("div"), { role: r }), "role") === r)("none");
+
+/**
+ * prop
+ * @description Utility to quickly and safely set a property without rewrites
+ * @param el The Element to write property to
+ * @param key The property name to set
+ * @param val A valid property value
+ */
+export const prop = <El extends Element, Name extends keyof El>(
+	el: El | undefined | null | false,
+	key: Name,
+	val: El[Name],
+) => {
+	if (!el) return;
+	if (!SUPPORTS_REFLECT && key !== "hidden" && key !== "tabIndex") {
+		const k = String(key).replace(/[A-Z]/, "-$&").toLowerCase();
+		const v = val === true ? "" : (val ?? false) === false ? null : String(val);
+		return attr(el, k, v);
+	}
+	if (el[key] !== val) el[key] = val;
 };
 
 /**

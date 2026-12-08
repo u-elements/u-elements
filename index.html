@@ -15,6 +15,7 @@
         text-rendering: optimizeLegibility;
       }
       body { margin: 15vh auto 100vh; max-width: 500px }
+      label { display: block }
       input { font: inherit }
 
       [role="tab"] { display: inline-block; padding: 2px 5px }
@@ -35,9 +36,6 @@
 
       .hei {
         border: 2px solid rebeccapurple;
-      }
-      label {
-        display: block;
       }
 
       u-option[selected] { color: red; font-weight: bold; }
@@ -79,17 +77,33 @@
           height: auto;
         }
       }
-    </style>
+      u-listboxcontent [role="option"] { border: 1px solid; border-radius: 4px; padding-inline: 4px }
+      button[popovertarget^="listbox-"] { font: inherit; min-width: 10em; text-align: start }
+      u-listbox { border: 1px solid; border-radius: 4px; box-sizing: border-box; padding: 4px; width: 15em }
+      u-listbox > input { box-sizing: border-box; display: block; width: 100% }
+      u-listbox > ul { max-height: 15em; overflow: auto }
+      u-listbox ul { list-style: none; margin: 0; padding: 0 }
+      u-listbox ::highlight(mark) { background-color: Mark; color: MarkText }
+      u-listbox [role="option"]:not([hidden]) { cursor: pointer; display: block }
+      u-listbox [role="option"]:hover { background: #8bf; }
+      u-listbox [data-activedescendant] { outline: 2px solid; outline-offset: -2px }
+      u-listbox [aria-selected="true"] { font-weight: bold }
+      u-listbox[popover] { position: absolute; inset: auto; margin: 0 } /* Below the button also without anchor positioning, when placed after it */
+      @supports (anchor-name: --a) {
+        u-listbox[popover] { position-anchor: auto; inset-block-start: anchor(end); inset-inline-start: anchor(start); position-try-fallbacks: flip-block }
+      }
+      </style>
     <script type="module" src="/packages/u-combobox/u-combobox.ts"></script>
     <script type="module" src="/packages/u-datalist/u-datalist.ts"></script>
     <script type="module" src="/packages/u-datepicker/u-datepicker.ts"></script>
-    <script type="module" src="/packages/u-details/u-details.ts"></script>
     <script type="module" src="/packages/u-details/polyfill.ts"></script>
+    <script type="module" src="/packages/u-details/u-details.ts"></script>
+    <script type="module" src="/packages/u-listbox/u-listbox.ts"></script>
     <script type="module" src="/packages/u-progress/u-progress.ts"></script>
     <script type="module" src="/packages/u-tabs/u-tabs.ts"></script>
   </head>
   <body>
-    <u-tabs>
+    <!-- <u-tabs>
       <u-tablist>
         <u-tab aria-controls="hei">1</u-tab>
         <u-tab aria-controls="hei">2</u-tab>
@@ -98,12 +112,12 @@
       <u-tabpanel id="hei">1</u-tabpanel>
       <u-tabpanel>2</u-tabpanel>
       <u-tabpanel>3</u-tabpanel>
-    </u-tabs>
+    </u-tabs> -->
     <main>
-      <br>
+      <!-- <br>
       <button type="button" name="before">Før</button>
       <br>
-      <br>
+      <br> -->
       <!-- <label>
         Velg type iskrem
         <br aria-hidden="true" />
@@ -121,7 +135,7 @@
           <u-option>Mango</u-option>
           <u-option>Hasselnøtt</u-option>
         </u-datalist> -->
-      <div>
+      <div hidden>
         <!-- biome-ignore lint/a11y/noLabelWithoutControl: <u-progress> is polyfill of <progress> -->
         <label>
           Label 1
@@ -132,6 +146,7 @@
         <br>
         <br>
       </div>
+      
       <!-- <form>
         <u-combobox class="ds-suggestion">
           <data value="option-1">
@@ -162,13 +177,213 @@
         </mu-datepicker>
         <!-- <button type="submit">Send</button> -->
       </form>
+
+      <!-- <label id="my-label" for="my-button">Velg land</label>
+      <u-listbox-control>
+        <button type="button" id="my-button" aria-controls="my-filter" popovertarget="my-filter" role="combobox" aria-expanded="false">
+        </button>
+      </u-listbox-control>
+      <div id="my-filter" popover>
+        <input autofocus aria-label="my-label input" type="search" id="my-input" list="id-listbox">
+        <u-listbox role="listbox" aria-label="Velg land liste" id="id-listbox">
+          <button type="button" role="option" value="apple" id="opt-1">Apple</button>
+          <fieldset>
+            <legend>Hei</legend>
+            <button type="button" role="option" value="banana">Banana</button>
+            <button type="button" role="option" value="cherry">Cherry</button>
+          </fieldset>
+        </u-listbox>
+      </div> -->
+      <u-listboxcontent id="listbox-content-consumer">
+        <data value="1">Filter 1</data>
+        <data value="2">Filter 2</data>
+        <data value="3">Filter 3</data>
+      </u-listboxcontent>
+      <br>
+      <br>
+      <label>
+        Velg land (u-listbox)
+        <br /><button type="button" popovertarget="listbox-single"><u-listboxcontent>Velg land</u-listboxcontent></button>
+      </label>
+      <u-listbox popover id="listbox-single">
+        <input type="search" aria-label="Search" list="listbox-single">
+        <ul>
+          <li><a href="https://nrk.no">Hei</a></li>
+          <li><label><input name="land" type="radio" value="no"> Norge</label></li>
+          <li><label><input name="land" type="radio" value="se"> Sverige</label></li>
+          <li><label><input name="land" type="radio" value="dk"> Danmark</label></li>
+          <li><label><input name="land" type="radio" value="fi" disabled> Finland</label></li>
+          <li>
+            <strong>Sentral-Europa</strong>
+            <ul>
+              <li><label><input name="land" type="radio" value="de"> Tyskland</label></li>
+              <li><label><input name="land" type="radio" value="pl"> Polen</label></li>
+              <li><label><input name="land" type="radio" value="at"> Østerrike</label></li>
+              <li>
+                <strong>Mellom sentral-Europa</strong>
+                <ul>
+                  <li><label><input name="land" type="radio" value="de"> Nedi Tyskland</label></li>
+                  <li><label><input name="land" type="radio" value="pl"> Borti Polen</label></li>
+                </ul>
+                <li><label><input name="land" type="radio" value="at"> Oppi Østerrike</label></li>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </u-listbox>
+      <br><br>
       <form>
+        <label>
+          Velg flere land (u-listbox)
+          <br />
+          <u-listboxcontent></u-listboxcontent>
+          <button type="button" id="listbox-multiple-trigger" popovertarget="listbox-multiple">
+            <u-listboxcontent>Velg land</u-listboxcontent>
+          </button>
+        </label>
+        <u-listbox popover id="listbox-multiple">
+          <input type="search" aria-label="Filtrer land">
+          <button type="reset">x</button>
+          <ul>
+            <li><label><input type="checkbox" value="no" name="land"> Norge</label></li>
+            <li><label><input type="checkbox" value="se" name="land" checked> Sverige</label></li>
+            <li><label><input type="checkbox" value="dk" name="land"> Danmark</label></li>
+            <li><label><input type="checkbox" value="fi" name="land"> Finland</label></li>
+            <li><label><input type="checkbox" value="is" name="land"> Island</label></li>
+          </ul>
+        </u-listbox>
+        <button type="reset">Nullstill</button>
+      </form>
+      <br><br>
+      <label>
+        Velg land uten søk (u-listbox)
+        <br /><button type="button" id="listbox-select-trigger" popovertarget="listbox-select"><u-listboxcontent>Velg land</u-listboxcontent></button>
+      </label>
+      <u-listbox popover id="listbox-select">
+        <ul>
+          <li><label><input type="radio" name="listbox-select-land" value="no" checked> Norge</label></li>
+          <li><label><input type="radio" name="listbox-select-land" value="se"> Sverige</label></li>
+          <li><label><input type="radio" name="listbox-select-land" value="dk"> Danmark</label></li>
+        </ul>
+      </u-listbox>
+      <br><br>
+      <label>
+        Velg flere land uten popover (u-listbox)
+        <br /><u-listboxcontent></u-listboxcontent>
+        <input type="search" list="listbox-inline">
+      </label>
+      <u-listbox id="listbox-inline" style="border:0;padding:0">
+        <ul>
+          <li><label><input type="checkbox" value="no"> Norge</label></li>
+          <li><label><input type="checkbox" value="se"> Sverige</label></li>
+          <li><label><input type="checkbox" value="dk"> Danmark</label></li>
+        </ul>
+      </u-listbox>
+      <br><br>
+      <span id="my-span">Velg flere land uten popover og uten søk (u-listbox)</span>
+      <u-listbox id="listbox-inline-list">
+        <ul aria-labelledby="my-span">
+          <li><label><input type="checkbox" value="no"> Norge</label></li>
+          <li><label><input type="checkbox" value="se"> Sverige</label></li>
+          <li><label><input type="checkbox" value="dk"> Danmark</label></li>
+        </ul>
+      </u-listbox>
+      <br>
+      <label>
+        Velg flere land med popover på listen (u-listbox)
+        <br /><u-listboxcontent></u-listboxcontent>
+        <input type="search" list="listbox-outside">
+      </label>
+      <u-listbox popover id="listbox-outside">
+        <ul>
+          <li><label><input type="checkbox" value="no"> Norge</label></li>
+          <li><label><input type="checkbox" value="se"> Sverige</label></li>
+          <li><label><input type="checkbox" value="dk"> Danmark</label></li>
+          <li><label><input type="checkbox" value="fi"> Finland</label></li>
+        </ul>
+      </u-listbox>
+      <br><br>
+      <label>
+        Søk med lenker (u-listbox)
+        <br /><input type="search" list="listbox-links">
+      </label>
+      <u-listbox id="listbox-links">
+        <ul>
+          <li><a href="#norge">Norge</a></li>
+          <li><a href="#sverige">Sverige</a></li>
+          <li><a href="#danmark" hidden>Danmark</a></li>
+          <li><a href="https://www.finland.fi" target="_blank">Finland (ny fane)</a></li>
+        </ul>
+      </u-listbox>
+      <br><br>
+      <label>
+        Velg oppskrifter fra API (u-listbox)
+        <br /><u-listboxcontent></u-listboxcontent>
+        <button type="button" id="listbox-api-trigger" popovertarget="listbox-api"><u-listboxcontent>Velg oppskrifter</u-listboxcontent></button>
+      </label>
+      <u-listbox popover id="listbox-api" data-nofilter>
+        <input type="search" id="my-search" aria-label="Søk etter oppskrift">
+        <ul></ul>
+        <output>Skriv for å søke...</output>
+      </u-listbox>
+      <script type="module">
+        document.getElementById('listbox-content-consumer').addEventListener('click', ({ target }) => target.closest('data')?.remove()); // Items rendered by the consumer are also removed by the consumer
+
+        const listbox = document.getElementById('listbox-api');
+        const list = listbox.querySelector('ul');
+        const xhr = new XMLHttpRequest(); // Easy to abort
+        let debounceTimer; // Debounce so we do not spam API
+        const status = listbox.querySelector('output'); // Shown and announced by <u-listbox> while there are no options
+        const setOptions = (...options) => {
+          status.textContent = typeof options[0] === 'string' ? options.shift() : ''; // Only a text, so no options
+
+          const selected = new Map(Array.from(list.querySelectorAll('input:checked'), (input) => [input.value, input])); // Selected options must stay in the list, also when not among the results
+          const results = options.map((option) => {
+            const input = selected.get(option.value) || Object.assign(document.createElement('input'), { type: 'checkbox', name: 'oppskrift', value: option.value });
+            const li = input.closest('li') || document.createElement('li');
+            if (!li.firstChild) li.appendChild(document.createElement('label')).append(input, ` ${option.textContent}`);
+            input.closest('label')?.removeAttribute('hidden');
+            selected.delete(option.value);
+            return li;
+          });
+          for (const input of selected.values()) input.closest('label').hidden = true; // Hidden by its label, as hidden on the <li> is written by <u-listbox>
+          list.replaceChildren(...results, ...Array.from(selected.values(), (input) => input.closest('li')));
+        };
+
+        // Same handler every time
+        xhr.addEventListener('load', () => {
+          try {
+            const recipes = JSON.parse(xhr.responseText).recipes;
+            if (!recipes.length) throw new Error('No results');
+            setOptions(...recipes.map(({ id, name }) => ({ textContent: name, value: `${id}` })));
+          } catch (_err) {
+            setOptions('Ingen treff');
+          }
+        });
+
+        listbox.querySelector('input').addEventListener('input', (event) => { // The first input in the listbox is the one filtering
+          const query = encodeURIComponent(event.target.value.trim());
+          event.target.ariaBusy = `${!!query}`
+          setOptions(query ? 'Laster...' : 'Skriv for å søke...');
+
+          xhr.abort();
+          clearTimeout(debounceTimer);
+
+          if (query) {
+            debounceTimer = setTimeout(() => {
+              xhr.open('GET', `https://dummyjson.com/recipes/search?q=${query}`, true);
+              xhr.send();
+            }, 600);
+          }
+        });
+      </script>
+
+      <form hidden>
         <label for="input-1">Velg type iskrem</label>
         <u-combobox
           data-creatable="false"
           data-multiple="true"
           style="
-            --sr-added: 'La til';
             --sr-clear: 'Tøm tekstfelt';
             --sr-empty: 'Ingen valgte';
             --sr-found: 'Naviger til venstre for å finne %d valgte';
@@ -485,7 +700,7 @@
         Et svar
       </details>
       <br />
-      <button type="button">Etter</button>
+      <!-- <button type="button">Etter</button> -->
       <!-- <u-details>
         <template shadowrootmode="open">
           <slot name="summary"></slot>

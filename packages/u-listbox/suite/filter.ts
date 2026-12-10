@@ -9,12 +9,14 @@ import {
 } from "../u-listbox.harness";
 import {
 	at,
+	BUTTON,
 	enter,
 	expectState,
 	INPUT,
 	LIST,
 	NONE,
 	type SuiteContext,
+	update,
 } from "./context";
 
 const ALL = OPTIONS.map(({ text }) => text);
@@ -78,6 +80,49 @@ export const filterTests = ({ render }: SuiteContext) => {
 			await page.keyboard.press("Backspace");
 			await expectState(page, { shown: ALL, ...at("input", "Norway") });
 			await expect(list).toBeVisible();
+		});
+
+		for (const setup of [POPOVER_INPUT, INLINE_INPUT, OUTSIDE_INPUT])
+			test(`collapses the input while no options are showing, also while open (${setup.name})`, async ({
+				page,
+			}) => {
+				await render(page, setup.cfg);
+				const input = page.locator(INPUT);
+
+				await enter(page, setup);
+				await expect(input).toHaveAttribute("aria-expanded", "true");
+				await page.keyboard.type("zz");
+				await expectState(page, { open: true, shown: [], ...NONE }); // Still open, showing the <output> if any
+				await expect(input).toHaveAttribute("aria-expanded", "false");
+				if (setup.cfg.button)
+					await expect(page.locator(BUTTON)).toHaveAttribute(
+						"aria-expanded",
+						"true",
+					); // Follows the popover only
+				await page.keyboard.press("Backspace");
+				await expect(input).toHaveAttribute("aria-expanded", "false");
+				await page.keyboard.press("Backspace");
+				await expectState(page, { open: true, shown: ALL });
+				await expect(input).toHaveAttribute("aria-expanded", "true");
+			});
+
+		test("collapses the input while the consumer renders no options, and expands it when it renders them", async ({
+			page,
+		}) => {
+			await render(page, {
+				...INLINE_INPUT.cfg,
+				nofilter: true,
+				replaceOptionsOnInput: [],
+			});
+			const input = page.locator(INPUT);
+
+			await enter(page, INLINE_INPUT);
+			await page.keyboard.press("x"); // The consumer removes every option from its input handler
+			await expectState(page, { value: "x", shown: [], ...NONE });
+			await expect(input).toHaveAttribute("aria-expanded", "false");
+			await update(page, { options: OPTIONS }); // i.e. results from an API
+			await expectState(page, { shown: ALL, ...at("input", "Norway") });
+			await expect(input).toHaveAttribute("aria-expanded", "true");
 		});
 
 		test("leaves filtering to the consumer with data-nofilter", async ({

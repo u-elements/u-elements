@@ -21,7 +21,6 @@ export const LISTBOX = "#list";
 export const LIST = "#list > ul";
 export const INPUT = "#list-input";
 export const BUTTON = "#list-button";
-export const CLEAR = "#list-clear";
 export const RESET = "#list-reset";
 export const AFTER = "#list-after";
 export const OPTION = '#list [role="option"]';
@@ -42,8 +41,8 @@ export const createContext = (defaults: HarnessPatch): SuiteContext => ({
 });
 
 export type State = {
-	open: boolean | "syncing"; // Always true without popover. "syncing" until aria-expanded on the controls agrees, as the component follows the popover in its toggle event
-	focus: string; // "input", "button", "list", "clear", "reset", "after", "option:<text>" or "body"
+	open: boolean | "syncing"; // Always true without popover. "syncing" until aria-expanded on the controls agrees, as the component follows the popover in its toggle event. The input is also collapsed while the list is hidden
+	focus: string; // "input", "button", "list", "reset", "after", "option:<text>" or "body"
 	active: string[]; // Text of every option with data-activedescendant
 	pointers: string[]; // "<focus name>><text>" of every element with aria-activedescendant in the document
 	checked: string[]; // Value of every checked checkbox or radio
@@ -69,13 +68,15 @@ export const state = (page: Page, id = "list") =>
 		const open = listbox.hasAttribute("popover")
 			? listbox.matches(":popover-open")
 			: true;
-		const controls = all(
-			`[popovertarget="${id}"][aria-expanded], #${id}-input[aria-expanded]`,
-			document,
-		);
-		const synced = controls.every(
-			(el) => el.getAttribute("aria-expanded") === `${open}`,
-		);
+		const button = all(`[popovertarget="${id}"][aria-expanded]`, document);
+		const inputs = all(`#${id}-input[aria-expanded]`, document);
+		const hits = !listbox.querySelector("ul")?.hidden;
+		const synced = [
+			...button.map((el) => el.getAttribute("aria-expanded") === `${open}`),
+			...inputs.map(
+				(el) => el.getAttribute("aria-expanded") === `${open && hits}`,
+			),
+		].every(Boolean);
 
 		return {
 			open: synced ? open : "syncing",

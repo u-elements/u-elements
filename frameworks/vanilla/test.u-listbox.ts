@@ -117,7 +117,7 @@ const syncAttrs = ({ cfg, listbox }: Inst) => {
 		setAttr(listbox, name, value);
 };
 
-// The label, input, clear button, button and reset button are created, moved and removed as the config asks for them
+// The label, input, button and reset button are created, moved and removed as the config asks for them
 const syncControls = (inst: Inst) => {
 	const { cfg, form, listbox, list } = inst;
 	if (!form || !listbox || !list) return;
@@ -160,19 +160,6 @@ const syncControls = (inst: Inst) => {
 		if (inst.input.value !== cfg.value) inst.input.value = cfg.value;
 	}
 
-	// The clear button directly after the input, moved back when the input is created again somewhere else
-	const clear = find(`#${id.clear}`);
-	if (!cfg.clear || !inst.input) clear?.remove();
-	else if (inst.input.nextElementSibling !== clear || !clear)
-		inst.input.after(
-			clear ||
-				create(
-					"button",
-					{ id: id.clear, type: "reset", "aria-label": "Clear" },
-					"×",
-				),
-		);
-
 	// A <u-listboxcontent> directly before the button or the outside input, moved back when a control is inserted before what it was in front of
 	const before = contentBefore(cfg);
 	const anchor = before === "button" ? button : before && inst.input;
@@ -199,7 +186,7 @@ const syncControls = (inst: Inst) => {
 
 	const reset = find(`#${id.reset}`);
 	if (cfg.reset && !reset)
-		list.after(create("button", { id: id.reset, type: "reset" }, "Reset")); // After the list, as a reset button directly after the input is its clear button
+		list.after(create("button", { id: id.reset, type: "reset" }, "Reset"));
 	else if (!cfg.reset) reset?.remove();
 
 	const label = find(":scope > label");
@@ -255,7 +242,6 @@ mountHarness<HarnessConfig, State>(DEFAULTS, {
 				"input",
 				"inputKey",
 				"value",
-				"clear",
 				"reset",
 				"content",
 				"placeholder",

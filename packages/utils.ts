@@ -216,6 +216,7 @@ export const tag = <TagName extends keyof HTMLElementTagNameMap>(
  * Scoped/named "customElements.define" so @custom-elements-manifest/analyzer can find tag names
  */
 export const customElements = {
+	get: (name: string) => isBrowser() && window.customElements.get(name),
 	define: (name: string, instance: CustomElementConstructor) =>
 		!isBrowser() ||
 		window.customElements.get(name) ||

@@ -15,6 +15,7 @@ export type Mountable = { mounted: boolean };
 export type Harness<C extends Mountable = Mountable> = {
 	render(cfg: Partial<C> | Partial<C>[]): Promise<void>;
 	update(patch: Partial<C>, index?: number): Promise<void>;
+	hydrate(cfg: Partial<C>): Promise<string[]>; // Render to a string, set it as the markup, and hydrate it. Resolves to the errors the framework recovered from
 	resetLog(type: string): void;
 	resetDocLog(): void;
 };
@@ -22,6 +23,7 @@ export type Harness<C extends Mountable = Mountable> = {
 export type HarnessImpl<C extends Mountable> = {
 	render(cfgs: C[]): void | Promise<void>;
 	update(patch: Partial<C>, index: number): void | Promise<void>;
+	hydrate?(cfgs: C[]): Promise<string[]>; // Only set up for the frameworks with server rendering in the harness, see packages/<tag>/suite/hydrate.ts
 };
 
 export type HarnessOptions = {
@@ -88,6 +90,11 @@ export const createHarness = <C extends Mountable>(
 		},
 		async update(patch, index = 0) {
 			await impl.update(patch, index);
+		},
+		async hydrate(cfg) {
+			if (!impl.hydrate)
+				throw new Error("Hydration is not set up for this framework");
+			return impl.hydrate([{ ...defaults, mounted: true, ...cfg }]);
 		},
 		resetLog(type) {
 			window.__log = { ...window.__log, [type]: [] };

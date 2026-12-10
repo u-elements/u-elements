@@ -71,12 +71,6 @@ function Listbox({ cfg, patch }: HarnessProps<HarnessConfig>) {
 		/>
 	);
 
-	const clear = cfg.clear && (
-		<button type="reset" id={id.clear} aria-label="Clear">
-			×
-		</button>
-	);
-
 	return (
 		<form
 			id={id.form}
@@ -86,7 +80,6 @@ function Listbox({ cfg, patch }: HarnessProps<HarnessConfig>) {
 			{target && <label for={target}>Country</label>}
 			{before === "input" && <UListboxContent id={id.content} />}
 			{cfg.input === "outside" && input}
-			{cfg.input === "outside" && clear}
 			{before === "button" && <UListboxContent id={id.content} />}
 			{cfg.button && (
 				<button type="button" id={id.button} popovertarget={cfg.id}>
@@ -101,7 +94,6 @@ function Listbox({ cfg, patch }: HarnessProps<HarnessConfig>) {
 			)}
 			<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
 				{cfg.input === "inside" && input}
-				{cfg.input === "inside" && clear}
 				<ul>
 					{tree(cfg.options).map((node) =>
 						isGroup(node) ? (

@@ -106,9 +106,6 @@ import { AttrsDirective, bootstrapHarness, HarnessComponent } from "./harness";
 			@for (key of [cfg.inputKey]; track key) {
 				<input [attrs]="inputAttrs(cfg)" [value]="cfg.value" (input)="onInput($event, cfg, i)" />
 			}
-			@if (cfg.clear) {
-				<button type="reset" [id]="ids(cfg).clear" aria-label="Clear">×</button>
-			}
 		</ng-template>
 	`,
 })

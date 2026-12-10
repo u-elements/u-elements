@@ -21,9 +21,22 @@ import {
 	UHTMLElement,
 	useId,
 } from "../utils";
-import { version } from "./package.json";
-import { syncHighlight } from "./u-listbox-highlight";
-import { UHTMLListboxContentElement } from "./u-listboxcontent";
+import { syncHighlight } from "./highlight";
+import {
+	isLinked,
+	onTriggerKey,
+	UHTMLListboxContentElement,
+} from "./u-listboxcontent";
+import {
+	ACTIVE,
+	EVENT_SYNC,
+	getActiveDescendant,
+	isButton,
+	isInput,
+	isTouch,
+	setActiveDescendant,
+	setFocus,
+} from "./utils";
 
 export {
 	UHTMLListboxContentElement,
@@ -37,84 +50,18 @@ declare global {
 	}
 }
 
-// SPECIFICATION:
-// <u-listbox> contains list elements with <li> elements in potentially nested lists
-// NOTE: Only one outermost list is supported. More lists that are not nested is misuse, and left to the consumer
-// The outermost list itself has role="listbox", the inner are role="group" with a connected title
-// The name of a group is owned by <u-listbox>: the element right before its list is the title, written as aria-labelledby, replacing any the consumer has set. Only a group without a title is left as the consumer named it
-// Showing and hiding a group is owned by <u-listbox> too: the <li> around a group is shown while any of its options is showing, and hidden otherwise, replacing any hidden the consumer has set
-// The name of the list is written once as aria-label, from the label or text of the <button popovertarget>, otherwise the input, otherwise the <u-listbox>, and is left alone when the consumer has set aria-label or aria-labelledby
-// NOTE: The name intentionally goes stale: it does not follow a label that changes, or a button or label rendered after the list. Such markup is lacking from the start, so the consumer names the list instead
-// The <li> elements can contain <a> or <label><input type="radio|checkbox"> to create options
-// NOTE: A <label> is not checked to have a checkbox or radio as its control. Any other control is misuse, and left to the consumer
-// NOTE: required on the checkbox or radio of an option is not supported. The control is inert, so the browser can not move focus to it or show its message, and the form is then not submitted, without telling why. Validation is left to the consumer
-// The filter input is the first <input> not inside a <li>, otherwise an <input list="my-id"> pointing to <u-listbox id="my-id">
-// NOTE: Any other <input> than one to type text in, outside the <li> elements, is misuse, and left to the consumer
-// With the popover attribute, a <button popovertarget> or an <input list> outside the <u-listbox> opens and closes it
-// popover="manual" is not supported, as closing on a press outside is left to the browser, which only does so for popover and popover="auto"
-// If <u-listbox> has no connected text filter input, and is not a popover, the list follows the pattern https://www.w3.org/WAI/ARIA/apg/patterns/listbox/
-// If <u-listbox> has a connected text filter input or is a popover, it follows the pattern https://www.w3.org/WAI/ARIA/apg/patterns/combobox/
-//
-// SHOWING:
-// An option is hidden when its <label> or <a> is hidden, its <input> is disabled, or it is without what is typed in the filter input, unless data-nofilter
-// Hiding is written as hidden on the <li> of the option, while hidden on any other <li> is left to the consumer, except the <li> around a group
-// The list is hidden while no options are showing, and an optional <output> is only shown then, as the text for when there are no options
-//
-// PICK:
-// A click on an option picks it: a checkbox is toggled and keeps the popover open, while a radio or a link closes it. The consumer can prevent the click on a checkbox or radio to reject the pick
-//
-// ANNOUNCE:
-// The number of options showing is announced 500 ms after the input is typed in, and after the options showing change while focus is in the input, i.e. when the consumer renders results from an API
-// While no options are showing, the text of the <output> is announced instead, and again when it changes
-//
-// FOCUS:
-// The owner has focus while picking, and is the only element with aria-activedescendant: the filter input, otherwise the <button popovertarget> if popover, otherwise the list
-// The active option has data-activedescendant, and the owner always points to it while the owner has focus and options are showing
-// The active option starts as the option with focus, otherwise the first selected option, otherwise the first option. Arrow keys and clicks move it from there
-// It starts over when focus enters from outside, the popover opens, the input is typed in, or the active option is no longer showing
-// No option is active when focus is outside the controls and options, the popover is closed, or no options are showing
-// Options never need focus, but can get it from a screen reader, and are then active until a key moves focus back to the owner
-//
-// ENTER:
-// Enter on the owner opens the popover or picks the active option, and never submits a form around it, also when no options are showing
-// NOTE: Ctrl or Cmd with Enter on the active link does nothing for now, as modifiers are left alone. Opening it in a new tab would need a click with the same modifiers, and window.open as fallback, as WebKit follows a modified click made by script in the same tab
-//
-// TYPEAHEAD:
-// Without a filter input, typing moves the active option to the next option starting with what is typed, like <select>
-// Characters typed within 500 ms add up, and the same character repeated steps through the options starting with it
-// Space is part of the text while typing, and typing on a closed <button popovertarget> opens with the match as the active option
-//
-// CLEAR:
-// A <button type="reset"> directly after the filter input is its clear button, also when the input is outside the <u-listbox>. Its content and name are left to the consumer
-// It is hidden while the input is empty, readonly or disabled. A click empties the input with an input event, moves focus to the input, and never resets a form around it
-// The popover is left as it was: open when it was open, also when the press on a clear button outside it closed it, and closed when it was closed
-// It is not a tab stop and is hidden from screen readers, except when Tab moves focus to it from an input with text, until it loses focus again
-// NOTE: Any other <button type="reset"> resets its form like normal, and <u-listbox> follows the reset
-//
-// KEYS:
-// Arrow keys, PageUp and PageDown move the active option. Home and End do too, except in the input, where they move the caret
-// Space picks like Enter, except in the input and while typing, where it is text
-// Enter, Space, arrow down, arrow up or a character opens a closed popover, while Escape or focus moving out closes it
-// Keys with Alt, Ctrl or Cmd, and keys while composing, are left alone
-
-const VERSION = `_uListbox${version}` as const; // Resolve programmatic input.value changes with multi-version support
-const VERSIONS = (isBrowser() ? window : {}) as Record<typeof VERSION, boolean>;
-
 let IS_PRESS = false;
-let IS_TOUCH = false;
 let TYPED = ""; // Typeahead text. Shared, as only one listbox has focus at a time
 let TYPED_AT = 0; // When the last character was typed
-const ACTIVE = "data-activedescendant"; // On the active option, for styling, as the option does not have focus. Also how the active option is found again
-const SYNC = "u-listboxcontent-sync"; // Internal events to <u-listboxcontent>, intentionally undocumented
-const FOCUS = "u-listboxcontent-focus";
-const EVENTS_ROOT = `focus blur click input keydown mousedown reset`;
-const EVENTS_SELF = "toggle";
+const CSS_INPUT = 'input:not([type="checkbox"],[type="radio"],:scope li input)';
+const CSS_LIST = "ul,ol,menu";
 const EVENTS_DOCU = "pointerdown pointerup pointercancel contextmenu";
+const EVENTS_ROOT = "focus blur click input keydown mousedown reset toggle"; // toggle does not bubble, but reaches the root in capture phase
 const FALSE = "false";
 const KEYS_MOVE = "ArrowDown ArrowUp End Home PageDown PageUp".split(" ");
 const NOFILTER = "data-nofilter";
 const SELECTED = "aria-selected";
-const SKIP = new Set<UHTMLListboxElement>(); // Skip label clicks and clear button causing popover
+const SKIP = new Set<UHTMLListboxElement>(); // Skip label clicks causing popover
 
 export const UHTMLListboxStyle = `:host(:not([hidden], [popover])) { display: block }`;
 export const UHTMLListboxShadowRoot = declarativeShadowRoot(UHTMLListboxStyle);
@@ -125,27 +72,26 @@ export const UHTMLListboxShadowRoot = declarativeShadowRoot(UHTMLListboxStyle);
  * No MDN reference available.
  */
 export class UHTMLListboxElement extends UHTMLElement {
-	_items: HTMLCollectionOf<HTMLLIElement>;
 	_live?: ReturnType<typeof setTimeout> | number; // Pending announcement of hits
 	_open?: boolean; // Used when popover
 	_options = new Set<HTMLElement>();
+	_owners?: HTMLElement[]; // What was last set up as owners, to clean up the ones that no longer are. Never used to find the owners
 	_root?: Document | ShadowRoot;
 	_status = ""; // The text of the <output> when last rendered, to tell when it changes
 	_unmutate?: ReturnType<typeof onMutation>; // Using underscore instead of private fields for backwards compatibility
 
 	static get observedAttributes() {
-		return ["popover"]; // Using ES2015 syntax for backwards compatibility
+		return ["id", "popover"]; // Using ES2015 syntax for backwards compatibility
 	}
 
 	constructor() {
 		super();
-		this._items = this.getElementsByTagName("li");
 		attachStyle(this, UHTMLListboxStyle);
 	}
 	connectedCallback() {
 		this._open = this.popover ? this.matches(":popover-open") : undefined;
 		this._root = getRoot(this);
-		this._unmutate = onMutation(this, render, {
+		this._unmutate = onMutation(this, () => render(this), {
 			attributeFilter: [SELECTED, NOFILTER, "checked", "disabled", "hidden"],
 			attributes: true,
 			characterData: true,
@@ -154,30 +100,28 @@ export class UHTMLListboxElement extends UHTMLElement {
 		});
 
 		on(this._root, EVENTS_ROOT, this, true); // Using capture phase to run before frameworks
-		on(this, EVENTS_SELF, this);
 	}
 	attributeChangedCallback() {
 		this._open = this.popover ? this.matches(":popover-open") : undefined;
-		if (this._root) render(this); // Only render after connected
+		if (this._root) render(this);
 	}
 	disconnectedCallback() {
+		// If markup is replaced by i.e. innerHTML,a new listbox with the same id connects before the old runs disconnectedCallback
 		const next = this.id && this._root?.getElementById(this.id);
-		const replaced = next !== this && next instanceof UHTMLListboxElement; // A new listbox with the same id owns the button and outside input by now, as Chromium and WebKit connect it before disconnecting this one when markup is replaced, i.e. by innerHTML
+		const replaced = next !== this && next instanceof UHTMLListboxElement;
 
 		if (this._root) off(this._root, EVENTS_ROOT, this, true);
 		if (replaced)
-			for (const el of this.querySelectorAll(`[${ACTIVE}]`))
+			for (const el of getList(this)?.querySelectorAll(`[${ACTIVE}]`) || [])
 				attr(el, ACTIVE, null);
 		else {
 			syncActive(this);
 			syncOwners(this, false);
-			syncClear(this, getInput(this), false);
 		}
 		syncHighlight(this);
-		off(this, EVENTS_SELF, this);
 		clearTimeout(this._live);
 		this._unmutate?.();
-		this._unmutate = this._root = this._live = undefined;
+		this._unmutate = this._root = this._live = this._owners = undefined;
 		this._options.clear();
 	}
 	handleEvent(event: Event) {
@@ -194,75 +138,65 @@ export class UHTMLListboxElement extends UHTMLElement {
 }
 
 const onBlur = (me: UHTMLListboxElement, blur: EventTarget | null) => {
-	const clear = isClear(me, blur);
-	if (!isInside(me, blur) && !isOwner(me, blur) && !clear) return; // Something else was blurred
-	if (clear) syncClear(me); // No longer a tab stop
-	const focus = getFocused(me);
-	if (isOption(me, focus) || isOwner(me, focus)) return; // Enter still picks, so keep the active option
-	if (!IS_PRESS && me._open && !isInside(me, focus) && !isClear(me, focus))
-		me.hidePopover(); // Stays open while focus is on a clear button outside the popover
+	if (!me.contains(blur as Node) && !isOwner(me, blur)) return; // Something else was blurred
+	const focus = getFocused(me) as HTMLElement;
+	if (me._options.has(focus) || isOwner(me, focus)) return; // Enter still picks, so keep the active option
+	if (!IS_PRESS && me._open && !me.contains(focus)) me.hidePopover();
 	else syncActive(me); // No active option when focus is outside the controls and options, also when still inside, i.e. on a reset button
 };
 
 const onClick = (me: UHTMLListboxElement, event: Event) => {
 	const el = event.target as HTMLInputElement | null;
 	const button = el?.closest?.("button");
-	if (isClear(me, button)) {
-		const input = button?.previousElementSibling as HTMLInputElement;
-		event.preventDefault(); // Prevent the reset of a form around
-		if (input.readOnly || input.disabled) return;
-		input.focus(); // First, so the clear button does not have focus when it is hidden
-		SKIP.add(me); // A clear is not typing, so a closed popover stays closed
-		setValue(input, "", "deleteContentBackward"); // Dispatches input, so the options are filtered again, and the consumer can load options again
-		SKIP.delete(me);
-		if (me._open && !me.matches(":popover-open"))
-			me.showPopover({ source: input }); // The press closed the popover, when the clear button is outside it
-		return;
-	}
-	if (isButton(me, button)) button.focus(); // Safari does not focus a button on click, and the popover returns focus to where it was when it opened
-	if (SKIP.has(me)) return event.preventDefault(); // Prevent toggle popover
+
+	if (isButton(me, button)) setFocus(button); // Safari does not focus a button on click, and the popover returns focus to where it was when it opened
+	if (SKIP.has(me) && isOwner(me, el)) return event.preventDefault(); // Prevent toggle popover. Only the click a <label> forwards to its owner, as <u-listboxcontent> in the <label> clicks a checkbox to remove its item
 	if (me._open === false && isInput(me, el))
 		return me.showPopover({ source: el });
 
-	const inside = isInside(me, el);
+	const inside = me.contains(el);
 	const skip = me._open && !inside && el?.closest?.("label")?.control; // Skip <label> clicks that will double toggle popover
-	if (skip && !isInside(skip, el) && isOwner(me, skip))
+	if (skip && !skip.contains(el) && isOwner(me, skip))
 		return SKIP.add(me) && setTimeout(() => SKIP.delete(me));
 
 	const child = inside && el?.closest?.("li")?.firstElementChild;
 	const option = !!child && child?.closest('[role="option"]');
 	if (!option) return; // Not on an option, i.e. on the title of a group, a text, or a <li> around the <u-listbox>
 
-	const focus = getFocused(me);
-	const refocus = isOption(me, focus) || !isInside(me, focus);
-	if (!IS_TOUCH && event.isTrusted && refocus) getOwners(me)[0]?.focus(); // Only a click by the user moves focus, not by script, i.e. from <u-listboxcontent> or the consumer. Before forwarding and syncActive to ensure owner has focus
+	const focus = getFocused(me) as HTMLElement;
+	const refocus = me._options.has(focus) || !me.contains(focus);
+	if (!isTouch() && event.isTrusted && refocus) setFocus(getOwners(me)[0]); // Only a click by the user moves focus, not by script, i.e. from <u-listboxcontent> or the consumer. Before forwarding and syncActive to ensure owner has focus
 
-	if (!isInside(child, el)) return (child as HTMLElement).click?.(); // Forward if clicking outside <label> or <a>
+	if (!child.contains(el)) return (child as HTMLElement).click?.(); // Forward if clicking outside <label> or <a>
+	if (el === (child as HTMLLabelElement).control)
+		afterRender(() => me._root && render(me)); // Follow what is checked once the consumer has handled the pick, as a framework can write checked past the patched setter, i.e. React when this file is loaded after it rendered the option
 	if (me._open && option === child) return me.hidePopover(); // Always close on links
-	if (me._open && el.type === "radio")
-		return setTimeout(
-			() => !event.defaultPrevented && me._open && me.hidePopover(),
-		); // After listener, so consumer can prevent the pick of a radio
+	if (me._open && el.type === "radio") return setTimeout(onRadio, 0, me, event); // After listener, so consumer can prevent the pick of a radio
 
-	syncActive(me, option); // Continue from the clicked option
+	syncActive(me, option, event.isTrusted); // Continue from the clicked option. Not by script, as <u-listboxcontent> removes its active item by a click
 };
 
-const onFocus = (me: UHTMLListboxElement, { target: el }: Event) => {
-	if (isOption(me, el)) return syncActive(me, el); // Focus moved to an option, i.e. by a screen reader, so it is the active option until a key moves focus back to the owner
-	if (!isOwner(me, el)) return;
-	if (!me.querySelector(`[${ACTIVE}]`)) syncActive(me, true); // Start over when focus enters from outside, but keep the active option when focus returns, i.e. to the window
+const onRadio = (me: UHTMLListboxElement, event: Event) =>
+	!event.defaultPrevented && me._open && me.hidePopover();
+
+const onFocus = (me: UHTMLListboxElement, e: Event) => {
+	const el = e.target as HTMLElement;
+	if (me._options.has(el)) return syncActive(me, el); // Focus moved to an option, i.e. by a screen reader, so it is the active option until a key moves focus back to the owner
+	if (!isOwner(me, el)) {
+		const moved = me._open && !IS_PRESS && el === getFocused(me); // Firefox triggers a focus event on document when window regains focus
+		return moved && !me.contains(el) && me.hidePopover(); // Focus moved on without a blur from an owner, i.e. when the owner was removed while it had focus, which only Chromium tells by a blur
+	}
+	if (!getList(me)?.querySelector(`[${ACTIVE}]`)) syncActive(me, true); // Start over when focus enters from outside, but keep the active option when focus returns, i.e. to the window
 	syncOwners(me); // Setup in case new control has been rendered
-	syncClear(me); // Also a clear button rendered later, as one outside <u-listbox> does not cause a render
 	ariaNotify(); // Prepare for aria-live announcements
 };
 
 const onInput = (me: UHTMLListboxElement, { target: el }: Event) => {
-	const input = isInput(me, el);
-	const inside = isInside(me, el);
-	if (!input && !inside) return; // Only the input filtering, also when outside, and the checkbox or radio of an option
-	if (input && !inside && me._open === false && !SKIP.has(me))
-		me.showPopover({ source: el }); // Text in an outside input opens, also without a keydown, i.e. Android keyboards, paste and dictation. Not when emptied by its clear button
-	render(me, el);
+	const input = isInput(me, el) ? el : undefined;
+	const inside = me.contains(el as Node);
+	const open = input && !inside && me._open === false;
+	if (open) me.showPopover({ source: input }); // Text in an outside input opens, also without a keydown, i.e. Android keyboards, paste and dictation
+	if (input || inside) render(me, input); // Only filtering or inside checkbox or radio
 };
 
 const onLive = (me: UHTMLListboxElement) => {
@@ -274,20 +208,19 @@ const onLive = (me: UHTMLListboxElement) => {
 
 const onKeyDown = (me: UHTMLListboxElement, event: KeyboardEvent) => {
 	const { altKey: a, ctrlKey: c, metaKey: m, target: el, key } = event;
-	if (key === "Tab" && !a && !c && !m && !event.shiftKey && isInput(me, el)) {
-		const clear = el.nextElementSibling as HTMLElement | null;
-		if (!clear || !el.value || !isClear(me, clear)) return;
-		if (!clear.clientHeight || !clear.clientWidth) return; // Hidden by the consumer
-		event.preventDefault(); // Moving focus to the clear button instead
-		attr(clear, "aria-hidden", FALSE); // Let screen readers announce it, as it gets focus
-		attr(clear, "tabindex", "0"); // Otherwise Safari moves focus back to the input on the next Tab
-		return clear.focus({ focusVisible: true } as FocusOptions);
-	}
+	const input = isInput(me, el) ? el : null;
+
 	if (a || c || m || key === "Tab" || key === "Shift") return; // Do not hijack
 	if (event.isComposing || event.keyCode === 229) return; // Do not hijack composing. Chrome has isComposing false on the keydown starting a composition, but keyCode 229
-	if (!isOption(me, el) && !isOwner(me, el)) return; // Only keys on a control, or on an option that got focus, i.e. from a screen reader
+	if (!me._options.has(el as HTMLElement) && !isOwner(me, el)) return; // Only keys on a control, or on an option that got focus, i.e. from a screen reader
 
-	const input = isInput(me, el);
+	// Let <u-listboxcontent> directly before the control handle the key first, i.e. ArrowLeft leading to its items, and every key while one of them is active
+	const prev = (el as Element).previousElementSibling;
+	if (isLinked(me, prev) && onTriggerKey(prev, event)) {
+		event.preventDefault(); // Handled, so prevent scroll, submit and typing
+		return syncActive(me, true); // No active option while an item is active, and start over when released
+	}
+
 	const close = key === "Escape" && me._open;
 	const typing = Date.now() - TYPED_AT < 500; // Still adding to the typeahead text
 	const click = key === "Enter" || (key === " " && !input && !typing); // Space belongs to the text in an input or while typing
@@ -298,22 +231,16 @@ const onKeyDown = (me: UHTMLListboxElement, event: KeyboardEvent) => {
 	if (type) TYPED = `${typing ? TYPED : ""}${key.toLowerCase()}`;
 	if (type) TYPED_AT = Date.now(); // Before opening, so the match is the active option when the popover opens
 
-	// Let <u-listboxcontent> move focus to its last item
-	if (key === "ArrowLeft" || key === "Backspace") {
-		if (input && (el.selectionEnd ?? el.value.length) !== 0) return; // Not in edge of input. Without a caret to read, i.e. type="email", only when empty
-		event.preventDefault(); // Prevent sideways scroll. Nothing else to prevent, as the caret is at the start
-		return me.dispatchEvent(new CustomEvent(FOCUS, { composed: true }));
-	}
-
 	// Open and move focus inside
 	if (me._open === false) {
 		if (!click && key.length !== 1 && key !== "ArrowDown" && key !== "ArrowUp")
 			return; // Only Enter, Space, a character or an arrow opens. Other keys belong to the control while closed
-		me.showPopover({ source: el });
-		return getInput(me)?.focus(); // Right away, so a character typed on the button lands in the input. The active option is set on toggle
+		me.showPopover({ source: el as HTMLElement });
+		return setFocus(getInput(me)); // Right away, so a character typed on the button lands in the input. The active option is set on toggle
 	}
 
-	getOwners(me)[0]?.focus(); // Only the owner navigates, i.e. when focus is on an option, or on the button while there is an input
+	const owners = getOwners(me);
+	setFocus(owners[0]); // Only the owner navigates, i.e. when focus is on an option, or on the button while there is an input
 	const caret = input && (key === "Home" || key === "End"); // Move the caret in the input, while PageUp and PageDown have nothing to do there
 	if (!click && !type && (caret || !KEYS_MOVE.includes(key))) return; // Leave all other keys, i.e. Tab, Escape and screen reader modifiers
 
@@ -328,13 +255,22 @@ const onKeyDown = (me: UHTMLListboxElement, event: KeyboardEvent) => {
 
 	if (!opts[active]) return; // No options showing or no match, so stay
 	event.preventDefault(); // Prevent scroll and moving the caret
-	syncActive(me, opts[active]);
+	syncActive(me, opts[active], false, owners);
 };
 
 const onMouseDown = (me: UHTMLListboxElement, event: Event) => {
 	const el = event.target as Element | null;
-	const inside = isInside(me, el) && !isOwner(me, el); // Let a press in the input place the caret or keep focus on owner. Using mousedown instead of pointerdown to allow preceding click
-	if (inside || isClear(me, el?.closest?.("button"))) event.preventDefault(); // Also on a clear button outside, so focus stays in the input
+	const inside = me.contains(el) && !isOwner(me, el); // Let a press in the input place the caret or keep focus on owner. Using mousedown instead of pointerdown to allow preceding click
+	if (inside) event.preventDefault();
+};
+
+// Tried once more after frameworks have rendered, before warning, as i.e. Angular writes id and popover on <u-listbox> before its <label> and <button> are connected, and can write the label of an <input> after the last render
+const onUnnamed = (me: UHTMLListboxElement, list: HTMLElement) => {
+	if (!me._root || attr(list, "aria-label") !== "") return; // Removed, or named by now
+	const label = getLabel(me);
+	if (label) prop(list, "ariaLabel", label);
+	else
+		console.warn("u-listbox: Missing label on <button>, <input> or list", me);
 };
 
 const onReset = (me: UHTMLListboxElement) => afterRender(() => render(me)); // Any reset in the root, as an option or an outside input can belong to a form by the form attribute. Let browser render before updating state
@@ -342,76 +278,88 @@ const onReset = (me: UHTMLListboxElement) => afterRender(() => render(me)); // A
 const onToggle = (me: UHTMLListboxElement, event: Partial<ToggleEvent>) => {
 	if (event.target !== me) return;
 	me._open = me.popover ? event.newState === "open" : undefined; // Cache open state. Not a popover when the attribute was removed while open, as the toggle event of closing arrives after
-	if (me._open && event.oldState !== "open") getOwners(me)[0]?.focus(); // Move focus to owner. Not when it was open already, i.e. closed by a press on the clear button and opened again by it, as the event can arrive after focus has moved on
+	if (me._open) setFocus(getOwners(me)[0]); // Move focus to owner
+	const input = me._open === false ? getInput(me) : null;
+	if (input?.value && me.contains(input))
+		setValue(input, "", "deleteContentBackward"); // Empty the input inside the popover, so it opens unfiltered. Dispatches input, so the consumer can follow, i.e. load options again. Never an input outside, as its text is the user's
 	syncOwners(me); // Sync expanded on controls
 	syncActive(me, true); // Start over when opening, and no active option when closed
 };
 
-const onPointer = (event: Event) => {
+const onPointer = (event: Partial<PointerEvent>) => {
 	IS_PRESS = event.type === "pointerdown";
-	if (IS_PRESS) IS_TOUCH = (event as PointerEvent).pointerType === "touch";
+	isTouch(event);
 };
 
-// Set up on each render, except while typing, as the list or a control can be rendered after <u-listbox> is connected, i.e. by the parser, a framework or from an API.
-// Also when a control gets focus, as a control outside <u-listbox> rendered later does not cause a render
-const syncOwners = (me: UHTMLListboxElement, setup = true) =>
-	getOwners(me).forEach((el) => {
-		if (el.nodeName === "BUTTON" || el.nodeName === "INPUT") {
+const syncOwners = (
+	me: UHTMLListboxElement,
+	setup = true,
+	owners = getOwners(me),
+) => {
+	const listId = getList(me)?.id ?? null;
+	const next = setup ? owners : [];
+	const all = next.concat(me._owners || []); // Also check previous owners to clean up
+	me._owners = next;
+
+	for (const el of all) {
+		const setup = next.includes(el);
+		const input = el.nodeName === "INPUT";
+		const expanded = me._open !== false && (!input || !!me._options.size); // The input controls the list, which is hidden without options, while the button opens the popover, which still shows the <output>
+		if (!setup && attr(el, "aria-controls") !== listId) continue;
+		if (!setup) setActiveDescendant(el, null);
+		if (el.nodeName === "BUTTON" || input) {
 			attr(el, "aria-controls", setup ? useId(getList(me)) : null);
-			prop(el, "ariaExpanded", setup ? `${me._open !== false}` : null);
+			prop(el, "ariaExpanded", setup ? `${expanded}` : null);
 			prop(el, "role", setup ? "combobox" : null);
 		}
-		if (el.nodeName === "INPUT") {
+		if (input) {
 			attr(el, "enterkeyhint", setup ? "done" : null);
 			attr(el, "autocomplete", setup ? "off" : null);
 		}
-	});
-
-// The clear button is hidden while there is no text to clear, and is only a tab stop while it has focus, as Tab from the input leads to it
-const syncClear = (
-	me: UHTMLListboxElement,
-	input = getInput(me),
-	setup = true,
-) => {
-	const clear = input?.nextElementSibling as HTMLElement | null;
-	if (!input || !clear || !isClear(me, clear)) return;
-	const empty = !input.value || input.readOnly || input.disabled; // Nothing to clear, or not to be changed
-	const focus = !empty && clear === getFocused(me);
-	attr(clear, "aria-hidden", setup ? `${!focus}` : null); // Only announced while it has focus, so screen readers do not find it while moving through the options
-	attr(clear, "tabindex", setup ? (focus ? "0" : "-1") : null);
-	prop(clear, "hidden", setup && empty);
+	}
 };
 
-const syncActive = (me: UHTMLListboxElement, next?: Element | true | null) => {
-	const opts = [...me._options];
-	const owners = getOwners(me);
+// take is true when the owner takes over from an active item of <u-listboxcontent>, i.e. when typing or clicking an option
+const syncActive = (
+	me: UHTMLListboxElement,
+	next?: Element | true | null,
+	take = false,
+	owners = getOwners(me), // Passed when already found, as finding them scans the options
+) => {
 	const focus = getFocused(me) as HTMLElement;
-	const focusOpt = isOption(me, focus) ? focus : null;
+	const focusOpt = me._options.has(focus) ? focus : null;
 	const focusOwn = owners.includes(focus);
+	const keep = take ? null : owners.find((el) => isItemFocused(me, el, focus)); // The owner pointing to an active item of <u-listboxcontent> keeps it, while focus is on the owner or the item
 
-	if (next === true)
+	if (next === true) {
+		const opts = [...me._options];
 		next = focusOpt || getTyped(opts) || opts.find(isSelected) || opts[0];
-	const opt = (focusOpt || focusOwn) && me._open !== false ? next : null;
+	}
+	const opt =
+		!keep && (focusOpt || focusOwn) && me._open !== false ? next : null;
 	for (const el of owners)
-		attr(el, "aria-activedescendant", el === owners[0] ? useId(opt) : null); // Removes the attribute when no active option. Only the owner points to it
-	for (const el of me.querySelectorAll('[role="option"]'))
-		attr(el, ACTIVE, el === opt ? "" : null); // Not looping _options, as the previous active option can be hidden by now
+		if (el !== keep) setActiveDescendant(el, el === owners[0] ? opt : null); // Removes the attribute when no active option, and the mark from an item of <u-listboxcontent>. Only the owner points to it
+	for (const el of getList(me)?.querySelectorAll(`[${ACTIVE}]`) || [])
+		if (el !== opt) attr(el, ACTIVE, null); // Not looping _options, as the previous active option can be hidden by now. Only in the list, as a <u-listboxcontent> directly before the input inside has options too
+	if (opt) attr(opt, ACTIVE, "");
 	if (focusOwn) opt?.scrollIntoView?.({ block: "nearest" }); // Using ?. as JSDOM does not support scrollIntoView. NOTE: ARC complains about scrollable element not focusable if owner is not list, but we scroll to active element anyway
 };
 
-const render = (me: UHTMLListboxElement, target?: unknown) => {
-	const prev = [...me._options]; // To tell if the options showing change
-	me._options.clear();
+const render = (me: UHTMLListboxElement, typing?: HTMLInputElement) => {
+	const prev = me._options; // To tell if the options showing change
+	me._options = new Set();
 
 	let active = false;
+	let changed = false;
 	let multiple = "";
 	const list = getList(me);
-	const typing = isInput(me, target);
 	const filter = (attr(me, NOFILTER) ?? FALSE) === FALSE;
-	const input = typing ? target : getInput(me);
+	const input = typing || getInput(me);
 	const query = normalize(input?.value);
+	const button = getButton(me);
+	const owners = [input, button, list].filter(Boolean) as HTMLElement[]; // Found once, as finding the input scans the options
 
-	for (const item of me._items) {
+	for (const item of me.getElementsByTagName("li")) {
 		const child = item.firstElementChild as HTMLElement | null;
 		const control = (child as HTMLLabelElement)?.control as HTMLInputElement; // The checkbox or radio of an option
 		const link = child?.nodeName === "A" ? (child as HTMLAnchorElement) : null;
@@ -445,9 +393,15 @@ const render = (me: UHTMLListboxElement, target?: unknown) => {
 			if (!hide) {
 				me._options.add(option);
 				active ||= option.hasAttribute(ACTIVE);
-				for (let p = item.parentElement; p && p !== list; p = p.parentElement)
-					prop(p, "hidden", false); // Show everything around a visible option
+				changed ||= !prev.has(option);
+				// biome-ignore format: keep the loop readable
+				for (let p = item.parentElement; p && p !== list && p !== me; p = p.parentElement)
+					prop(p, "hidden", false); // Show everything around a visible option. Never outside <u-listbox>, i.e. from an option that is not in the list
 			}
+		} else {
+			const group = item.lastElementChild;
+			if (group?.matches(CSS_LIST) && !group.childElementCount)
+				prop(item, "hidden", true); // A group without items has no first item to hide it from
 		}
 	}
 
@@ -463,71 +417,73 @@ const render = (me: UHTMLListboxElement, target?: unknown) => {
 		prop(list, "hidden", !count);
 
 		// biome-ignore format: check for name
-		if (me._items[0] && !list.hasAttribute("aria-label") && !attr(list, "aria-labelledby")) { // Not before the first <li>, as a framework can render the list before the label it is named by, i.e. Angular
-			const button = getButton(me);
-			const label = getInputLabel(button || input || me) || getText(button);
-			prop(list, "ariaLabel", label); // NOTE: This intentionally goes stale if no label is available
+		if (!attr(list, "aria-label") && !attr(list, "aria-labelledby")) { // Tried again while empty, as a framework can connect the list before the button, input or label it is named by, i.e. Angular
+			const label = getLabel(me, button, input);
+			if (!label && attr(list, "aria-label") === "") afterRender(() => onUnnamed(me, list)); // Also missing in the previous render
+			prop(list, "ariaLabel", label);
 		}
 	}
 
 	// biome-ignore format: check for change
-	if (typing || (((!count && status !== me._status) || prev.length !== count || prev.some((opt) => !me._options.has(opt))) && isInput(me, getFocused(me))))
+	if (typing || (((!count && status !== me._status) || changed || prev.size !== count) && input === getFocused(me)))
 		me._live = setTimeout(onLive, 500, me, clearTimeout(me._live)); // Announce when typing pauses, and when the options showing or the text of the <output> change while focus is in the input, i.e. when the consumer renders results from an API
 	me._status = status;
 
 	syncHighlight(me, query, me._options);
-	syncClear(me, input);
-	if (!typing) syncOwners(me); // Not while typing, as the input then has focus, and is set up by it
-	if (typing || !active) syncActive(me, true); // Start over when typing or when active is hidden
-	if (!typing) me.dispatchEvent(new CustomEvent(SYNC, { composed: true })); // Sync u-listboxcontent
+	syncOwners(me, true, owners); // Also while typing, as the input is collapsed while no options are showing
+	if (typing || !active) syncActive(me, true, !!typing, owners); // Start over when typing or when active is hidden. Typing takes over from an active item of <u-listboxcontent>
+	if (!typing)
+		me.dispatchEvent(new CustomEvent(EVENT_SYNC, { composed: true })); // Sync u-listboxcontent
 	me._unmutate?.takeRecords();
 };
 
 // Text to match, as it reads: any case, and spaces and line breaks as one space, as a <label> can run over several lines in the markup
 const normalize = (text = "") => text.replace(/\s+/g, " ").trim().toLowerCase();
 const isSelected = (opt: Element) => attr(opt, SELECTED) === "true";
-const isInside = (me: Element, el: unknown) => !!el && me.contains(el as Node);
 const isOwner = (me: UHTMLListboxElement, v: unknown): v is HTMLElement =>
-	isInput(me, v) || getList(me) === v || isButton(me, v);
+	!!v && (isInput(me, v) || getList(me) === v || isButton(me, v));
 
-const isOption = (me: UHTMLListboxElement, v: unknown): v is HTMLElement =>
-	me._options.has(v as HTMLElement);
+// The element outside the list an owner points to, i.e. an item of <u-listboxcontent>, which is inside the <u-listbox> when directly before its input
+const getItem = (me: UHTMLListboxElement, owner: Element) => {
+	const el = getActiveDescendant(owner);
+	return el && !getList(me)?.contains(el) ? el : null;
+};
 
-const isInput = (me: UHTMLListboxElement, v: unknown): v is HTMLInputElement =>
-	(v as Node)?.nodeName === "INPUT" &&
-	(isInside(me, v)
-		? !isInside(me, (v as Element).closest("li")) // Not in an option. A <li> around <u-listbox> is the consumer's
-		: !!me.id && attr(v as Element, "list") === me.id);
+// The owner points to an item, and focus is on the owner or in the <u-listboxcontent> of the item, i.e. an item focused by a screen reader
+const isItemFocused = (
+	me: UHTMLListboxElement,
+	owner: Element,
+	focus: Node,
+) => {
+	const item = getItem(me, owner);
+	return !!item && (owner === focus || !!item.parentElement?.contains(focus));
+};
 
-// The clear button: a <button type="reset"> directly after the input filtering, inside or outside <u-listbox>
-const isClear = (me: UHTMLListboxElement, v: unknown): boolean =>
-	(v as Node)?.nodeName === "BUTTON" &&
-	(v as HTMLButtonElement).type === "reset" &&
-	isInput(me, (v as Element).previousElementSibling);
+const getButton = (me: UHTMLListboxElement) => {
+	const id = escCSS(me.id);
+	const css = `button[popovertarget="${id}"]:not([id="${id}"] button)`;
+	return (id && me.popover && me._root?.querySelector(css as "button")) || null; // Only a button when popover
+};
 
-// The button opening the popover. A button inside the popover can only close it, so it is left to the browser
-const isButton = (me: Element, v: unknown): v is HTMLButtonElement =>
-	!!me.id &&
-	(v as Node)?.nodeName === "BUTTON" &&
-	!isInside(me, v) &&
-	attr(v as Element, "popovertarget") === me.id;
+// The <input> filtering the options: the one inside, otherwise the trigger when it is an <input list>
+const getInput = (me: UHTMLListboxElement): HTMLInputElement | null => {
+	const input = me.querySelector(CSS_INPUT as "input"); // Not in an option, i.e. the checkbox or radio, or a hidden input next to it. A <li> around <u-listbox> is the consumer's. Checking type first, as it skips the options without walking up from each
+	if (input) return input;
+	const id = escCSS(me.id);
+	const css = `input[list="${id}"]:not([id="${id}"] input)`;
+	return (id && me._root?.querySelector(css as "input")) || null;
+};
 
+// The list of the options: the first list, also while it has no options, so it is still hidden and pointed to, i.e. while the consumer loads them from an API
 const getList = (me: UHTMLListboxElement) =>
-	me._items[0]?.parentElement || me.querySelector("ul,ol,menu"); // Without a <li>, the first list, so it is still hidden and pointed to while it has no options, i.e. while the consumer loads them from an API
-const getButton = (me: UHTMLListboxElement): HTMLButtonElement | undefined => {
-	const css = `button[popovertarget="${escCSS(me.id)}"]`;
-	const btn = (me.id && me._root?.querySelectorAll(css)) || [];
-	return Array.prototype.find.call(btn, (el) => !isInside(me, el));
-};
-const getInput = (me: UHTMLListboxElement): HTMLInputElement | null =>
-	me.querySelector("input:not(:scope li input)") ||
-	(me.id && me._root?.querySelector(`input[list="${escCSS(me.id)}"]`)) ||
-	null;
+	me.querySelector<HTMLElement>(CSS_LIST);
 
-const getListbox = (me: Node | null) => {
-	for (; me; me = me.parentElement)
-		if (me instanceof UHTMLListboxElement) return me;
-};
+// The name of the list: the label of the button, otherwise its text, otherwise the label of the input, otherwise of the <u-listbox>
+const getLabel = (
+	me: UHTMLListboxElement,
+	button = getButton(me),
+	input = getInput(me),
+) => getInputLabel(button || input || me) || getText(button);
 
 const getOwners = (me: UHTMLListboxElement) =>
 	[getInput(me), getButton(me), getList(me)].filter(Boolean) as HTMLElement[];
@@ -543,11 +499,18 @@ const getTyped = (opts: HTMLElement[], active = -1) => {
 	);
 };
 
-if (isBrowser() && !VERSIONS[VERSION]) {
-	VERSIONS[VERSION] = true; // Only register once per version
+// Defined here, as <u-listboxcontent> looks up its <u-listbox> when it upgrades, and this file is evaluated last of the two
+customElements.define("u-listbox", UHTMLListboxElement);
+customElements.define("u-listboxcontent", UHTMLListboxContentElement);
+
+// Only patch when this copy of the class is the one defined, so a package loaded twice patches once
+if (isBrowser() && customElements.get("u-listbox") === UHTMLListboxElement) {
 	const proto = HTMLInputElement.prototype;
 	const check = Object.getOwnPropertyDescriptor(proto, "checked");
 	const value = Object.getOwnPropertyDescriptor(proto, "value");
+	const getMe = (me: Node | null): UHTMLListboxElement | null =>
+		me instanceof UHTMLListboxElement ? me : me && getMe(me.parentElement);
+
 	on(document, EVENTS_DOCU, onPointer, true); // Once for all listboxes, as IS_PRESS is shared. Ends on contextmenu too, as the native menu swallows pointerup on macOS
 	if (check)
 		Object.defineProperty(proto, "checked", {
@@ -555,7 +518,7 @@ if (isBrowser() && !VERSIONS[VERSION]) {
 			set(next) {
 				check.set?.call(this, next);
 				const li = this.closest("li");
-				if (li?.getAttribute("role") === "option" && getListbox(this))
+				if (li?.getAttribute("role") === "option" && getMe(this))
 					attr(li, SELECTED, `${this.checked}`); // Sync li[role="option"] with inside input.checked
 			},
 		});
@@ -566,12 +529,77 @@ if (isBrowser() && !VERSIONS[VERSION]) {
 			set(next) {
 				value.set?.call(this, next);
 				const id = this.getAttribute("list");
-				const me = getListbox((id && getRoot(this).getElementById(id)) || this);
+				const me = getMe((id && getRoot(this).getElementById(id)) || this);
 				if (me) return me._root && isInput(me, this) && render(me); // React updates input.value directly
 			},
 		});
 }
 
-// Defined here, as <u-listboxcontent> looks up its <u-listbox> when it upgrades, and this file is evaluated last of the two
-customElements.define("u-listbox", UHTMLListboxElement);
-customElements.define("u-listboxcontent", UHTMLListboxContentElement);
+// SPECIFICATION:
+// <u-listbox> contains list elements with <li> elements in potentially nested lists
+// NOTE: Only one outermost list is supported. More lists that are not nested is misuse, and left to the consumer
+// The outermost list itself has role="listbox", the inner are role="group" with a connected title
+// The name of a group is owned by <u-listbox>: the element right before its list is the title, written as aria-labelledby, replacing any the consumer has set. Only a group without a title is left as the consumer named it
+// Showing and hiding a group is owned by <u-listbox> too: the <li> around a group is shown while any of its options is showing, and hidden otherwise, replacing any hidden the consumer has set
+// A group without items is hidden too, when its list is the last element in its <li>, i.e. when the consumer has removed its options
+// The name of the list is written once as aria-label, from the label or text of the <button popovertarget>, otherwise the input, otherwise the <u-listbox>, and is left alone when the consumer has set aria-label or aria-labelledby
+// NOTE: The name intentionally goes stale: it does not follow a label that changes, or a button or label rendered after the list. Such markup is lacking from the start, so the consumer names the list instead
+// The <li> elements can contain <a> or <label><input type="radio|checkbox"> to create options
+// NOTE: A <label> is not checked to have a checkbox or radio as its control. Any other control is misuse, and left to the consumer
+// NOTE: required on the checkbox or radio of an option is not supported. The control is inert, so the browser can not move focus to it or show its message, and the form is then not submitted, without telling why. Validation is left to the consumer
+// The filter input is the first <input> inside <u-listbox> that is not inside a <li>, before or after the list, otherwise an <input list="my-id"> outside pointing to <u-listbox id="my-id">
+// NOTE: An <input> inside a <li> is never the filter input, as it is the checkbox or radio of an option, or belongs to it. Any other <input> than one to type text in is misuse, and left to the consumer
+// With the popover attribute, a <button popovertarget> or an <input list> outside the <u-listbox> opens and closes it
+// NOTE: Only one element outside can open a <u-listbox>: one <button popovertarget> or one <input list>. Two combinations are not supported, and left to the consumer:
+// - More than one <button popovertarget>, or more than one <input list>, pointing to the same <u-listbox>, as only the first is set up as its combobox
+// - Both a <button popovertarget> and an <input list> outside, pointing to the same <u-listbox>
+// NOTE: Both an inside and an outside <input> is not supported either. The inside <input> is then the filter input
+// popover="manual" is not supported, as closing on a press outside is left to the browser, which only does so for popover and popover="auto"
+// If <u-listbox> has no connected text filter input, and is not a popover, the list follows the pattern https://www.w3.org/WAI/ARIA/apg/patterns/listbox/
+// If <u-listbox> has a connected text filter input or is a popover, it follows the pattern https://www.w3.org/WAI/ARIA/apg/patterns/combobox/
+//
+// SHOWING:
+// An option is hidden when its <label> or <a> is hidden, its <input> is disabled, or it is without what is typed in the filter input, unless data-nofilter
+// Hiding is written as hidden on the <li> of the option, while hidden on any other <li> is left to the consumer, except the <li> around a group
+// The list is hidden while no options are showing, and an optional <output> is only shown then, as the text for when there are no options
+//
+// PICK:
+// A click on an option picks it: a checkbox is toggled and keeps the popover open, while a radio or a link closes it. The consumer can prevent the click on a checkbox or radio to reject the pick
+// What is checked is read again after the consumer has handled the click, as a framework can write checked without the patched setter, without an event and without a mutation
+//
+// ANNOUNCE:
+// The number of options showing is announced 500 ms after the input is typed in, and after the options showing change while focus is in the input, i.e. when the consumer renders results from an API
+// While no options are showing, the text of the <output> is announced instead, and again when it changes
+//
+// FOCUS:
+// The owner has focus while picking, and is the only element with aria-activedescendant: the filter input, otherwise the <button popovertarget> if popover, otherwise the list
+// The active option has data-activedescendant, and the owner always points to it while the owner has focus and options are showing
+// aria-expanded on the <button popovertarget> follows the popover. On the input it also is false while no options are showing, as the list it controls is then hidden
+// The active option starts as the option with focus, otherwise the first selected option, otherwise the first option. Arrow keys and clicks move it from there
+// It starts over when focus enters from outside, the popover opens, the input is typed in, or the active option is no longer showing
+// No option is active when focus is outside the controls and options, the popover is closed, or no options are showing
+// Options never need focus, but can get it from a screen reader, and are then active until a key moves focus back to the owner
+// A <u-listboxcontent> directly before the input or the <button popovertarget> can make one of its items active instead, by pointing the same element to it.
+// The element then keeps pointing to the item, and no option is active, until <u-listboxcontent> releases it, focus leaves, the input is typed in, or an option is clicked
+//
+// ENTER:
+// Enter on the owner opens the popover or picks the active option, and never submits a form around it, also when no options are showing
+// NOTE: Ctrl or Cmd with Enter on the active link does nothing for now, as modifiers are left alone. Opening it in a new tab would need a click with the same modifiers, and window.open as fallback, as WebKit follows a modified click made by script in the same tab
+//
+// TYPEAHEAD:
+// Without a filter input, typing moves the active option to the next option starting with what is typed, like <select>
+// Characters typed within 500 ms add up, and the same character repeated steps through the options starting with it
+// Space is part of the text while typing, and typing on a closed <button popovertarget> opens with the match as the active option
+//
+// CLEAR:
+// When the popover closes, a filter input inside it is emptied with an input event, so it opens unfiltered and the consumer can follow
+// A filter input outside the <u-listbox> is never emptied, as its text is the user's. Neither is an input inside a <u-listbox> without popover
+// NOTE: A clear button is left to the consumer. Any <button type="reset"> resets its form like normal, and <u-listbox> follows the reset
+//
+// KEYS:
+// Arrow keys, PageUp and PageDown move the active option. Home and End do too, except in the input, where they move the caret
+// Space picks like Enter, except in the input and while typing, where it is text
+// Enter, Space, arrow down, arrow up or a character opens a closed popover, while Escape or focus moving out closes it, emptying an input inside it
+// Keys with Alt, Ctrl or Cmd, and keys while composing, are left alone
+// Every other key on the input or the <button popovertarget> is first given to the <u-listboxcontent> directly before it.
+// When it handles the key, the key is prevented and left alone here

@@ -17,9 +17,12 @@ const CONTENT = "#list-content";
 const PLACEHOLDER = "#list-placeholder";
 const ITEMS = `${CONTENT} [role="option"]`;
 
-// The text of the element with focus, as the items have no id
+// The text of the item the element with focus points to, as items never get focus
 const focused = (page: Page) =>
-	page.evaluate(() => document.activeElement?.textContent?.trim());
+	page.evaluate(() => {
+		const id = document.activeElement?.getAttribute("aria-activedescendant");
+		return (id && document.getElementById(id)?.textContent?.trim()) || null;
+	});
 
 // What the <u-listboxcontent> inside the button shows: the text the framework rendered, whether it is shown, and what the element rendered
 const inButton = (page: Page) =>

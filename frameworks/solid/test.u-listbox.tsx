@@ -99,11 +99,6 @@ const Input = (props: HarnessProps<HarnessConfig>) => (
 				/>
 			)}
 		</For>
-		<Show when={props.cfg.clear}>
-			<button type="reset" id={ids(props.cfg).clear} aria-label="Clear">
-				×
-			</button>
-		</Show>
 	</>
 );
 

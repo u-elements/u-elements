@@ -11,16 +11,14 @@
  *   [<label for="{id}-button or {id}-input">]
  *   [<u-listboxcontent id="{id}-content">]             content, without button, directly before the outside input
  *   [<input id="{id}-input" list="{id}">]              input: "outside"
- *   [<button id="{id}-clear" type="reset">]            clear, with input: "outside", directly after the input, as its clear button
  *   [<u-listboxcontent id="{id}-content">]             content, with button, directly before it
  *   [<button id="{id}-button" popovertarget="{id}">    button, with the text "Choose", or with placeholder:
  *     [<u-listboxcontent id="{id}-placeholder">{placeholder}</u-listboxcontent>]
  *   </button>]
  *   <u-listbox id="{id}" [popover]>
  *     [<input id="{id}-input">]                        input: "inside"
- *     [<button id="{id}-clear" type="reset">]          clear, with input: "inside", directly after the input, as its clear button
  *     <ul><li><label><input type="checkbox|radio">Text</label></li> or <li><a>Text</a></li></ul>
- *     [<button id="{id}-reset" type="reset">]          reset, after the list, as a reset button directly after the input is its clear button
+ *     [<button id="{id}-reset" type="reset">]          reset, after the list
  *   </u-listbox>
  *   <input id="{id}-after">
  *   <button type="submit">
@@ -55,11 +53,11 @@ export type HarnessConfig = {
 	value: string; // Bound value of the filter input
 	nofilter: boolean; // data-nofilter on <u-listbox>
 	replaceOptionsOnInput: Option[] | null; // Consumer pattern: replace the options from the input handler
-	clear: boolean; // Render a <button type="reset"> directly after the filter input, as its clear button
 	reset: boolean; // Render a <button type="reset"> inside <u-listbox>, after the list
 	content: boolean; // Render a <u-listboxcontent> directly before the button, otherwise before the outside input
 	placeholder: string | null; // Render a <u-listboxcontent> inside the button, with this text as the content of the consumer
 	rewrite: number; // Bump to re-render with unchanged values
+	ssr: boolean; // Render the markup the docs recommend for hydration, where the framework has it (React and Vue), see suite/hydrate.ts
 	mounted: boolean;
 };
 export type HarnessPatch = Partial<HarnessConfig>;
@@ -96,11 +94,11 @@ export const DEFAULTS: HarnessConfig = {
 	value: "",
 	nofilter: false,
 	replaceOptionsOnInput: null,
-	clear: false,
 	reset: false,
 	content: false,
 	placeholder: null,
 	rewrite: 0,
+	ssr: false,
 	mounted: false,
 };
 
@@ -147,7 +145,6 @@ export const HIDES: { name: string; type: Type; patch: Partial<Option> }[] = [
 export const ids = ({ id }: Pick<HarnessConfig, "id">) => ({
 	after: `${id}-after`,
 	button: `${id}-button`,
-	clear: `${id}-clear`,
 	content: `${id}-content`,
 	form: `${id}-form`,
 	input: `${id}-input`,

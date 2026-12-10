@@ -89,18 +89,11 @@ const Listbox = component$(({ cfg }: HarnessProps<HarnessConfig>) => {
 			onInput$={onInput}
 		/>
 	);
-	const clear = () => (
-		<button key="clear" type="reset" id={id.clear} aria-label="Clear">
-			×
-		</button>
-	);
-
 	return (
 		<form id={id.form} onSubmit$={onSubmit} onReset$={onReset}>
 			{target && <label for={target}>Country</label>}
 			{before === "input" && <UListboxContent id={id.content} />}
 			{cfg.input === "outside" && input()}
-			{cfg.input === "outside" && cfg.clear && clear()}
 			{before === "button" && <UListboxContent id={id.content} />}
 			{cfg.button && (
 				<button type="button" id={id.button} popovertarget={cfg.id}>
@@ -115,7 +108,6 @@ const Listbox = component$(({ cfg }: HarnessProps<HarnessConfig>) => {
 			)}
 			<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
 				{cfg.input === "inside" && input()}
-				{cfg.input === "inside" && cfg.clear && clear()}
 				<ul>
 					{/* Keyed fragment, as an array child going from or to empty makes Qwik re-create the following siblings */}
 					<Fragment key="options">

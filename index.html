@@ -78,6 +78,7 @@
         }
       }
       u-listboxcontent [role="option"] { border: 1px solid; border-radius: 4px; padding-inline: 4px }
+      u-listboxcontent [data-activedescendant] { outline: 2px solid; outline-offset: 1px }
       button[popovertarget^="listbox-"] { font: inherit; min-width: 10em; text-align: start }
       u-listbox { border: 1px solid; border-radius: 4px; box-sizing: border-box; padding: 4px; width: 15em }
       u-listbox > input { box-sizing: border-box; display: block; width: 100% }
@@ -207,7 +208,7 @@
       </label>
       <u-listbox popover id="listbox-single">
         <input type="search" aria-label="Search" list="listbox-single">
-        <ul>
+        <ul aria-label="Tittel">
           <li><a href="https://nrk.no">Hei</a></li>
           <li><label><input name="land" type="radio" value="no"> Norge</label></li>
           <li><label><input name="land" type="radio" value="se"> Sverige</label></li>
@@ -243,7 +244,6 @@
         </label>
         <u-listbox popover id="listbox-multiple">
           <input type="search" aria-label="Filtrer land">
-          <button type="reset">x</button>
           <ul>
             <li><label><input type="checkbox" value="no" name="land"> Norge</label></li>
             <li><label><input type="checkbox" value="se" name="land" checked> Sverige</label></li>

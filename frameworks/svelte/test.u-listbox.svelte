@@ -57,7 +57,6 @@ const patch = (cfg: HarnessConfig) => (patch: HarnessPatch) =>
 			oninput={(event: Event) => handleInput(event, cfg, patch(cfg))}
 		/>
 	{/key}
-	{#if cfg.clear}<button type="reset" id={ids(cfg).clear} aria-label="Clear">×</button>{/if}
 {/snippet}
 
 {#each harness.cfgs as cfg, index (index)}

@@ -64,6 +64,12 @@ export const harnessHelpers = <C extends Mountable>() => ({
 				window.harness.update(patch as Partial<Mountable>, index),
 			[patch, index] as const,
 		),
+	// Render one instance to a string, and hydrate it, see Harness.hydrate in packages/harness.ts
+	hydrate: (page: Page, cfg: Partial<C> = {}, defaults: Partial<C> = {}) =>
+		page.evaluate((cfg) => window.harness.hydrate(cfg as Partial<Mountable>), {
+			...defaults,
+			...cfg,
+		}),
 });
 
 export const resetLog = (page: Page, type: string) =>

@@ -222,7 +222,7 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			});
 		});
 
-		test("closes with Escape, keeping the text and returning focus to the button", async ({
+		test("closes with Escape, emptying the input and returning focus to the button", async ({
 			page,
 		}) => {
 			await render(page, POPOVER_INPUT.cfg);
@@ -233,17 +233,17 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			await expectState(page, {
 				open: false,
 				focus: "button",
-				value: "s",
+				value: "",
 				...NONE,
 			});
 
-			await page.locator(BUTTON).click(); // Opens with the text it had
+			await page.locator(BUTTON).click(); // Opens unfiltered
 			await expectState(page, {
 				open: true,
 				focus: "input",
-				value: "s",
-				shown: ["Sweden"],
-				...at("input", "Sweden"),
+				value: "",
+				shown: ["Norway", "Sweden", "Germany", "Poland"],
+				...at("input", "Norway"),
 			});
 			await page.keyboard.press("Escape");
 			await expectState(page, { open: false, focus: "button" });

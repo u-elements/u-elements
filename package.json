@@ -34,7 +34,15 @@
 		"test": "playwright test",
 		"test:frameworks": "playwright test --project=React --project=Vue --project=Svelte --project=Angular --project=Solid --project=Qwik --project=Preact",
 		"test:vanilla": "playwright test --project=Chromium --project=Firefox --project=Webkit --project=\"Microsoft Edge\" --project=\"Mobile Chrome\" --project=\"Mobile Safari\"",
-		"test:update": "npm run test -- --update-snapshots"
+		"test:update": "npm run test -- --update-snapshots",
+		"test:ssr": "playwright test --config=playwright.ssr.config.ts",
+		"test:ssr:angular": "npm run test:ssr -- --project=Angular",
+		"test:ssr:preact": "npm run test:ssr -- --project=Preact",
+		"test:ssr:qwik": "npm run test:ssr -- --project=Qwik",
+		"test:ssr:react": "npm run test:ssr -- --project=React",
+		"test:ssr:solid": "npm run test:ssr -- --project=Solid",
+		"test:ssr:svelte": "npm run test:ssr -- --project=Svelte",
+		"test:ssr:vue": "npm run test:ssr -- --project=Vue"
 	},
 	"devDependencies": {
 		"@angular/common": "22.2.3",
@@ -42,6 +50,7 @@
 		"@angular/core": "22.2.3",
 		"@angular/forms": "22.2.3",
 		"@angular/platform-browser": "22.2.3",
+		"@angular/platform-server": "22.2.3",
 		"@axe-core/playwright": "4.14.0",
 		"@biomejs/biome": "2.6.3",
 		"@custom-elements-manifest/analyzer": "0.11.0",
@@ -63,6 +72,7 @@
 		"custom-element-vs-code-integration": "1.5.0",
 		"jshint": "2.13.6",
 		"preact": "11.1.0",
+		"preact-render-to-string": "6.8.4",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
 		"rxjs": "7.8.2",

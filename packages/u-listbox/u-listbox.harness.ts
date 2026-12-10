@@ -57,7 +57,7 @@ export type HarnessConfig = {
 	content: boolean; // Render a <u-listboxcontent> directly before the button, otherwise before the outside input
 	placeholder: string | null; // Render a <u-listboxcontent> inside the button, with this text as the content of the consumer
 	rewrite: number; // Bump to re-render with unchanged values
-	ssr: boolean; // Render the markup the docs recommend for hydration, where the framework has it (React and Vue), see suite/hydrate.ts
+	ssr: boolean; // Render the markup the docs recommend for hydration, where the framework needs any. Only read by the server rendered pages, see u-listbox.ssr.ts
 	mounted: boolean;
 };
 export type HarnessPatch = Partial<HarnessConfig>;
@@ -101,6 +101,15 @@ export const DEFAULTS: HarnessConfig = {
 	ssr: false,
 	mounted: false,
 };
+
+// The config of a server rendered page (frameworks/<name>/ssr.u-listbox.*), read from its url by both the server and the browser, see ./u-listbox.ssr.ts
+export const ssrConfig = (url: string): HarnessConfig => ({
+	...DEFAULTS,
+	mounted: true,
+	...JSON.parse(
+		new URL(url, "http://localhost").searchParams.get("cfg") || "{}",
+	),
+});
 
 // The ways to compose a <u-listbox>, and which element then is the owner: the one with focus while picking
 export type Owner = "input" | "button" | "list";

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // Vue harness page for the shared u-listbox suite (packages/u-listbox/u-listbox.suite.ts).
 // Options are rendered from keyed reactive state, checked and the filter value are bound to state,
-// and events are bound with Vue event listeners, which Vue attaches directly to the element.
-// With ssr, it renders what the docs recommend for hydration: data-allow-mismatch on <u-listboxcontent>, as it adds its own children before hydration
+// and events are bound with Vue event listeners, which Vue attaches directly to the element
 import "../../packages/u-listbox/u-listbox";
 import {
 	contentBefore,
@@ -42,9 +41,6 @@ const checkbox = (cfg: HarnessConfig, option: Option) => ({
 		}),
 	onClick: (event: Event) => handleClick(event, cfg),
 });
-// On <u-listboxcontent>, without a value, as it differs in text and children
-const mismatch = (cfg: HarnessConfig) =>
-	cfg.ssr ? { "data-allow-mismatch": "" } : {};
 const link = (option: Option) => ({
 	href: `#${option.key}`,
 	hidden: !!option.hidden,
@@ -60,7 +56,7 @@ const link = (option: Option) => ({
       @reset="handleReset($event, cfg, patch(cfg))"
     >
       <label v-if="labelFor(cfg)" :for="labelFor(cfg) || undefined">Country</label>
-      <u-listboxcontent v-if="contentBefore(cfg) === 'input'" :id="ids(cfg).content" v-bind="mismatch(cfg)"></u-listboxcontent>
+      <u-listboxcontent v-if="contentBefore(cfg) === 'input'" :id="ids(cfg).content"></u-listboxcontent>
       <input
         v-if="cfg.input === 'outside'"
         :key="cfg.inputKey"
@@ -68,10 +64,10 @@ const link = (option: Option) => ({
         :value="cfg.value"
         @input="handleInput($event, cfg, patch(cfg))"
       />
-      <u-listboxcontent v-if="contentBefore(cfg) === 'button'" :id="ids(cfg).content" v-bind="mismatch(cfg)"></u-listboxcontent>
+      <u-listboxcontent v-if="contentBefore(cfg) === 'button'" :id="ids(cfg).content"></u-listboxcontent>
       <button v-if="cfg.button" type="button" :id="ids(cfg).button" :popovertarget="cfg.id">
         <template v-if="cfg.placeholder === null">Choose</template>
-        <u-listboxcontent v-else :id="ids(cfg).placeholder" v-bind="mismatch(cfg)">{{ cfg.placeholder }}</u-listboxcontent>
+        <u-listboxcontent v-else :id="ids(cfg).placeholder">{{ cfg.placeholder }}</u-listboxcontent>
       </button>
       <u-listbox v-bind="listboxAttrs(cfg)">
         <input

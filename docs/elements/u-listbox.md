@@ -530,8 +530,26 @@ You can server side render `<u-listbox>` by using [Declarative Shadow DOM](https
 - **Attributes** are added on `<u-listbox>`, on the elements inside it, and on its `<button>`, `<input>` and `<u-listboxcontent>`. Use `suppressHydrationWarning` in React, `data-allow-mismatch="attribute"` in Vue, or similar for your framework on these elements, to avoid hydration warnings
 - **Elements** are added in `<u-listboxcontent>` when options are preselected: a `<data slot="selected">` for each. Allowing attributes to differ does not cover these
 
-In Vue, use `data-allow-mismatch` without a value on `<u-listboxcontent>`. In React, hydration fails on the added elements, also with `suppressHydrationWarning`, and everything is rendered again in the browser. Leave the content of `<u-listboxcontent>` to the element with `dangerouslySetInnerHTML` to avoid this, with your placeholder as the HTML, or an empty string:
+In Vue, use `data-allow-mismatch` without a value on `<u-listboxcontent>`. Vue then removes the elements added next to your placeholder without a warning, and `<u-listboxcontent>` renders them again. In React, hydration fails on the added elements, also with `suppressHydrationWarning`, and everything is rendered again in the browser. Leave the content of `<u-listboxcontent>` to the element with `dangerouslySetInnerHTML` to avoid this, with your placeholder as the HTML, or an empty string:
 
 ```jsx
 <u-listboxcontent suppressHydrationWarning dangerouslySetInnerHTML={{ __html: 'Choose countries' }} />
+```
+
+The same `dangerouslySetInnerHTML` works in Preact, which otherwise removes the added elements without a warning, and `<u-listboxcontent>` renders them again.
+
+Solid and Angular hydrate the server markup as it is. Svelte and Qwik need other markup for a `<u-listboxcontent>` inside a `<button>`:
+
+- **Svelte** hydrates static content as it is, i.e. `<u-listboxcontent>Choose countries</u-listboxcontent>`. With content from an expression, i.e. `{placeholder}`, hydration fails on the added element, and everything is rendered again in the browser. Render the element with `{@html}` to avoid this, with content you trust:
+
+```svelte
+<button popovertarget="my-listbox">
+  {@html `<u-listboxcontent>${placeholder}</u-listboxcontent>`}
+</button>
+```
+
+- **Qwik** refuses, in development, to render a custom element inside a `<button>` on the server. Render what is in the `<button>` with `dangerouslySetInnerHTML`, with content you trust. Qwik sets it again the first time the component renders in the browser, so the `<u-listboxcontent>` is replaced once:
+
+```jsx
+<button popovertarget="my-listbox" dangerouslySetInnerHTML={`<u-listboxcontent>${placeholder}</u-listboxcontent>`} />
 ```

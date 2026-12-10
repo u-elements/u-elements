@@ -6,7 +6,6 @@ import { contentTests } from "./suite/content";
 import { createContext } from "./suite/context";
 import { filterTests } from "./suite/filter";
 import { formTests } from "./suite/form";
-import { hydrateTests } from "./suite/hydrate";
 import { keyboardTests } from "./suite/keyboard";
 import { mountTests } from "./suite/mount";
 import { pickTests } from "./suite/pick";
@@ -52,6 +51,5 @@ export const listboxSuite = ({
 		stateTests(ctx);
 		mountTests(ctx);
 		contentTests(ctx);
-		hydrateTests(ctx);
 	});
 };

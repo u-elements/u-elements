@@ -184,6 +184,7 @@ export const activeTests = ({ render }: SuiteContext) => {
 
 		test("has none while focus is on another control inside, like a reset button", async ({
 			page,
+			browserName,
 		}) => {
 			await render(page, { ...POPOVER_INPUT.cfg, reset: true });
 			await resetLog(page, "change");
@@ -207,13 +208,14 @@ export const activeTests = ({ render }: SuiteContext) => {
 
 			await page.locator(INPUT).focus();
 			await expectState(page, { focus: "input", ...at("input", "Norway") }); // Starts over
-			await reset.click(); // A press inside does not move focus
+			await reset.click(); // A press inside moves focus like the browser does
 			await settled(page);
-			await expectState(page, {
-				open: true,
-				focus: "input",
-				...at("input", "Norway"),
-			});
+			await expectState(
+				page,
+				browserName === "webkit"
+					? { open: true, focus: "input", ...at("input", "Norway") } // WebKit does not focus a button by a press, so the click moves focus back to the input
+					: { open: true, focus: "reset", ...NONE },
+			);
 
 			await reset.focus();
 			await page.locator(AFTER).focus();

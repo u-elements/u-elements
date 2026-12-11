@@ -4,9 +4,12 @@ import { attr, getRoot, useId } from "../utils";
 // on the event between them, and on which <input> and <button> belong to a <u-listbox>.
 // Taking the <u-listbox> as a plain element, so this file imports from neither of them
 
+// The input filtering inside: the first one to type text in, and not in an option, i.e. the checkbox or radio, or a hidden input next to it. A <li> around <u-listbox> is the consumer's
 export const ACTIVE = "data-activedescendant"; // On the active option or item, for styling, as it does not have focus
 export const ACTIVEDESCENDANT = "aria-activedescendant"; // On the element with focus, pointing to the active option or item
 export const EVENT_SYNC = "u-listboxcontent-sync"; // Internal event from <u-listbox> to every <u-listboxcontent> in its root, intentionally undocumented
+export const CSS_INPUT =
+	'input:not([type="checkbox"],[type="radio"],:scope li input)' as "input";
 
 // Whether the last press was by touch. Updated by <u-listbox> on pointerdown, once for every listbox, and read by both elements
 let IS_TOUCH = false;
@@ -33,11 +36,12 @@ export const setActiveDescendant = (host: Element, el?: Element | null) => {
 	attr(host, ACTIVEDESCENDANT, useId(el));
 };
 
-// The input filtering: the one inside, otherwise an <input list> outside
+// The input filtering: the one inside, otherwise an <input list> outside.
+// Only the first inside, so any other input inside, i.e. a "Select all" checkbox, never filters
 export const isInput = (me: HTMLElement, v: unknown): v is HTMLInputElement =>
 	(v as Node)?.nodeName === "INPUT" &&
 	(me.contains(v as Node)
-		? !me.contains((v as Element).closest("li")) // Not in an option. A <li> around <u-listbox> is the consumer's
+		? me.querySelector(CSS_INPUT) === v
 		: !!me.id && attr(v as Element, "list") === me.id);
 
 // biome-ignore format: The button opening the popover, so only when popover, and never a button inside it, i.e. one closing it

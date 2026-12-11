@@ -29,6 +29,7 @@ import {
 } from "./u-listboxcontent";
 import {
 	ACTIVE,
+	CSS_INPUT,
 	EVENT_SYNC,
 	getActiveDescendant,
 	isButton,
@@ -50,11 +51,10 @@ declare global {
 	}
 }
 
-let IS_PRESS = false;
+let IS_PRESS = false; // When pressing, focus can move to a focusable element around
 let TYPED = ""; // Typeahead text. Shared, as only one listbox has focus at a time
 let TYPED_AT = 0; // When the last character was typed
-const CSS_INPUT = 'input:not([type="checkbox"],[type="radio"],:scope li input)';
-const CSS_LIST = "ul,ol,menu";
+const CSS_LIST = "ul,ol,menu" as "ul";
 const EVENTS_DOCU = "pointerdown pointerup pointercancel contextmenu";
 const EVENTS_ROOT = "focus blur click input keydown mousedown reset toggle"; // toggle does not bubble, but reaches the root in capture phase
 const FALSE = "false";
@@ -62,6 +62,7 @@ const KEYS_MOVE = "ArrowDown ArrowUp End Home PageDown PageUp".split(" ");
 const NOFILTER = "data-nofilter";
 const SELECTED = "aria-selected";
 const SKIP = new Set<UHTMLListboxElement>(); // Skip label clicks causing popover
+const WARNED = new WeakSet<UHTMLListboxElement>(); // Warned about a missing label, so the warning is not repeated on every render
 
 export const UHTMLListboxStyle = `:host(:not([hidden], [popover])) { display: block }`;
 export const UHTMLListboxShadowRoot = declarativeShadowRoot(UHTMLListboxStyle);
@@ -124,24 +125,28 @@ export class UHTMLListboxElement extends UHTMLElement {
 		this._unmutate = this._root = this._live = this._owners = undefined;
 		this._options.clear();
 	}
-	handleEvent(event: Event) {
-		if (event.defaultPrevented) return;
-		if (event.type === "blur") setTimeout(onBlur, 0, this, event.target);
-		else if (event.type === "click") onClick(this, event);
-		else if (event.type === "focus") onFocus(this, event);
-		else if (event.type === "input") onInput(this, event);
-		else if (event.type === "keydown") onKeyDown(this, event as KeyboardEvent);
-		else if (event.type === "mousedown") onMouseDown(this, event);
-		else if (event.type === "reset") onReset(this);
-		else if (event.type === "toggle") onToggle(this, event);
+	handleEvent(e: Event) {
+		if (e.defaultPrevented) return;
+		if (e.type === "blur") setTimeout(onBlur, 0, this, e.target, IS_PRESS);
+		else if (e.type === "click") onClick(this, e);
+		else if (e.type === "focus") onFocus(this, e);
+		else if (e.type === "input") onInput(this, e);
+		else if (e.type === "keydown") onKeyDown(this, e as KeyboardEvent);
+		else if (e.type === "mousedown") onMouseDown(this, e);
+		else if (e.type === "reset") onReset(this);
+		else if (e.type === "toggle") onToggle(this, e);
 	}
 }
 
-const onBlur = (me: UHTMLListboxElement, blur: EventTarget | null) => {
+const onBlur = (
+	me: UHTMLListboxElement,
+	blur: EventTarget | null,
+	press: boolean,
+) => {
 	if (!me.contains(blur as Node) && !isOwner(me, blur)) return; // Something else was blurred
 	const focus = getFocused(me) as HTMLElement;
 	if (me._options.has(focus) || isOwner(me, focus)) return; // Enter still picks, so keep the active option
-	if (!IS_PRESS && me._open && !me.contains(focus)) me.hidePopover();
+	if (!press && me._open && !me.contains(focus)) me.hidePopover();
 	else syncActive(me); // No active option when focus is outside the controls and options, also when still inside, i.e. on a reset button
 };
 
@@ -159,25 +164,31 @@ const onClick = (me: UHTMLListboxElement, event: Event) => {
 	if (skip && !skip.contains(el) && isOwner(me, skip))
 		return SKIP.add(me) && setTimeout(() => SKIP.delete(me));
 
-	const child = inside && el?.closest?.("li")?.firstElementChild;
+	if (!inside) return;
+	if (event.isTrusted && !isTouch()) {
+		const focus = getFocused(me) as HTMLElement;
+		const owners = getOwners(me);
+		const refocus =
+			me._options.has(focus) || !me.contains(focus) || owners.includes(focus); // The press moved focus to an option, to nothing, i.e. from a text, or to the list, i.e. from the title of a group. Focus on anything else inside is left alone
+		const isSelecting = !!window.getSelection()?.toString(); // Text is being selected, which wins, as focus on an input clears the selection. The next key moves focus back to the owner
+		if (refocus && !isSelecting) setFocus(owners[0]); // Only a click by the user moves focus, not by script, i.e. from <u-listboxcontent> or the consumer. Before forwarding and syncActive to ensure owner has focus
+	}
+
+	const child = el?.closest?.("li")?.firstElementChild;
 	const option = !!child && child?.closest('[role="option"]');
 	if (!option) return; // Not on an option, i.e. on the title of a group, a text, or a <li> around the <u-listbox>
-
-	const focus = getFocused(me) as HTMLElement;
-	const refocus = me._options.has(focus) || !me.contains(focus);
-	if (!isTouch() && event.isTrusted && refocus) setFocus(getOwners(me)[0]); // Only a click by the user moves focus, not by script, i.e. from <u-listboxcontent> or the consumer. Before forwarding and syncActive to ensure owner has focus
 
 	if (!child.contains(el)) return (child as HTMLElement).click?.(); // Forward if clicking outside <label> or <a>
 	if (el === (child as HTMLLabelElement).control)
 		afterRender(() => me._root && render(me)); // Follow what is checked once the consumer has handled the pick, as a framework can write checked past the patched setter, i.e. React when this file is loaded after it rendered the option
 	if (me._open && option === child) return me.hidePopover(); // Always close on links
-	if (me._open && el.type === "radio") return setTimeout(onRadio, 0, me, event); // After listener, so consumer can prevent the pick of a radio
+	if (me._open && el.type === "radio") return setTimeout(onRadio, 0, me, event);
 
 	syncActive(me, option, event.isTrusted); // Continue from the clicked option. Not by script, as <u-listboxcontent> removes its active item by a click
 };
 
 const onRadio = (me: UHTMLListboxElement, event: Event) =>
-	!event.defaultPrevented && me._open && me.hidePopover();
+	!event.defaultPrevented && me._open && me.hidePopover(); // After click, so consumer can prevent the pick of a radio
 
 const onFocus = (me: UHTMLListboxElement, e: Event) => {
 	const el = e.target as HTMLElement;
@@ -260,8 +271,8 @@ const onKeyDown = (me: UHTMLListboxElement, event: KeyboardEvent) => {
 
 const onMouseDown = (me: UHTMLListboxElement, event: Event) => {
 	const el = event.target as Element | null;
-	const inside = me.contains(el) && !isOwner(me, el); // Let a press in the input place the caret or keep focus on owner. Using mousedown instead of pointerdown to allow preceding click
-	if (inside) event.preventDefault();
+	const inside = me.contains(el) && el !== getOwners(me)[0]; // Let a press on the owner place the caret or keep focus there, but not on the list while the input is the owner. Using mousedown instead of pointerdown to allow preceding click
+	if (inside && isTouch()) event.preventDefault(); // Only by touch, where focus stays on the owner, so the virtual keyboard is kept. By mouse the press can select text, and the click moves focus back to the owner
 };
 
 // Tried once more after frameworks have rendered, before warning, as i.e. Angular writes id and popover on <u-listbox> before its <label> and <button> are connected, and can write the label of an <input> after the last render
@@ -269,11 +280,12 @@ const onUnnamed = (me: UHTMLListboxElement, list: HTMLElement) => {
 	if (!me._root || attr(list, "aria-label") !== "") return; // Removed, or named by now
 	const label = getLabel(me);
 	if (label) prop(list, "ariaLabel", label);
-	else
+	else if (!WARNED.has(me) && WARNED.add(me))
 		console.warn("u-listbox: Missing label on <button>, <input> or list", me);
 };
 
-const onReset = (me: UHTMLListboxElement) => afterRender(() => render(me)); // Any reset in the root, as an option or an outside input can belong to a form by the form attribute. Let browser render before updating state
+const onReset = (me: UHTMLListboxElement) =>
+	afterRender(() => me._root && render(me)); // Any reset in the root, as an option or an outside input can belong to a form by the form attribute. Let browser render before updating state
 
 const onToggle = (me: UHTMLListboxElement, event: Partial<ToggleEvent>) => {
 	if (event.target !== me) return;
@@ -323,13 +335,21 @@ const syncOwners = (
 const syncActive = (
 	me: UHTMLListboxElement,
 	next?: Element | true | null,
-	take = false,
+	force = false,
 	owners = getOwners(me), // Passed when already found, as finding them scans the options
 ) => {
 	const focus = getFocused(me) as HTMLElement;
 	const focusOpt = me._options.has(focus) ? focus : null;
 	const focusOwn = owners.includes(focus);
-	const keep = take ? null : owners.find((el) => isItemFocused(me, el, focus)); // The owner pointing to an active item of <u-listboxcontent> keeps it, while focus is on the owner or the item
+	const list = getList(me);
+	const keep = force // The owner pointing outside the list, i.e. to an item of <u-listboxcontent>, keeps it while focus is on the owner or there, i.e. from a screen reader
+		? null
+		: owners.find((owner) => {
+				const active = getActiveDescendant(owner);
+				const activeHasFocus = !!active?.parentElement?.contains(focus); // On the owner, or in the <u-listboxcontent> of what it points to
+				if (!active || list?.contains(active)) return false; // Points to nothing or to an option, so the owner is free. Not _options, as a filtered option is no longer there
+				return owner === focus || activeHasFocus;
+			});
 
 	if (next === true) {
 		const opts = [...me._options];
@@ -339,7 +359,7 @@ const syncActive = (
 		!keep && (focusOpt || focusOwn) && me._open !== false ? next : null;
 	for (const el of owners)
 		if (el !== keep) setActiveDescendant(el, el === owners[0] ? opt : null); // Removes the attribute when no active option, and the mark from an item of <u-listboxcontent>. Only the owner points to it
-	for (const el of getList(me)?.querySelectorAll(`[${ACTIVE}]`) || [])
+	for (const el of list?.querySelectorAll(`[${ACTIVE}]`) || [])
 		if (el !== opt) attr(el, ACTIVE, null); // Not looping _options, as the previous active option can be hidden by now. Only in the list, as a <u-listboxcontent> directly before the input inside has options too
 	if (opt) attr(opt, ACTIVE, "");
 	if (focusOwn) opt?.scrollIntoView?.({ block: "nearest" }); // Using ?. as JSDOM does not support scrollIntoView. NOTE: ARC complains about scrollable element not focusable if owner is not list, but we scroll to active element anyway
@@ -443,22 +463,6 @@ const isSelected = (opt: Element) => attr(opt, SELECTED) === "true";
 const isOwner = (me: UHTMLListboxElement, v: unknown): v is HTMLElement =>
 	!!v && (isInput(me, v) || getList(me) === v || isButton(me, v));
 
-// The element outside the list an owner points to, i.e. an item of <u-listboxcontent>, which is inside the <u-listbox> when directly before its input
-const getItem = (me: UHTMLListboxElement, owner: Element) => {
-	const el = getActiveDescendant(owner);
-	return el && !getList(me)?.contains(el) ? el : null;
-};
-
-// The owner points to an item, and focus is on the owner or in the <u-listboxcontent> of the item, i.e. an item focused by a screen reader
-const isItemFocused = (
-	me: UHTMLListboxElement,
-	owner: Element,
-	focus: Node,
-) => {
-	const item = getItem(me, owner);
-	return !!item && (owner === focus || !!item.parentElement?.contains(focus));
-};
-
 const getButton = (me: UHTMLListboxElement) => {
 	const id = escCSS(me.id);
 	const css = `button[popovertarget="${id}"]:not([id="${id}"] button)`;
@@ -467,7 +471,7 @@ const getButton = (me: UHTMLListboxElement) => {
 
 // The <input> filtering the options: the one inside, otherwise the trigger when it is an <input list>
 const getInput = (me: UHTMLListboxElement): HTMLInputElement | null => {
-	const input = me.querySelector(CSS_INPUT as "input"); // Not in an option, i.e. the checkbox or radio, or a hidden input next to it. A <li> around <u-listbox> is the consumer's. Checking type first, as it skips the options without walking up from each
+	const input = me.querySelector(CSS_INPUT); // Not in an option, i.e. the checkbox or radio, or a hidden input next to it. A <li> around <u-listbox> is the consumer's. Checking type first, as it skips the options without walking up from each
 	if (input) return input;
 	const id = escCSS(me.id);
 	const css = `input[list="${id}"]:not([id="${id}"] input)`;
@@ -475,8 +479,7 @@ const getInput = (me: UHTMLListboxElement): HTMLInputElement | null => {
 };
 
 // The list of the options: the first list, also while it has no options, so it is still hidden and pointed to, i.e. while the consumer loads them from an API
-const getList = (me: UHTMLListboxElement) =>
-	me.querySelector<HTMLElement>(CSS_LIST);
+const getList = (me: UHTMLListboxElement) => me.querySelector(CSS_LIST);
 
 // The name of the list: the label of the button, otherwise its text, otherwise the label of the input, otherwise of the <u-listbox>
 const getLabel = (
@@ -547,8 +550,8 @@ if (isBrowser() && customElements.get("u-listbox") === UHTMLListboxElement) {
 // The <li> elements can contain <a> or <label><input type="radio|checkbox"> to create options
 // NOTE: A <label> is not checked to have a checkbox or radio as its control. Any other control is misuse, and left to the consumer
 // NOTE: required on the checkbox or radio of an option is not supported. The control is inert, so the browser can not move focus to it or show its message, and the form is then not submitted, without telling why. Validation is left to the consumer
-// The filter input is the first <input> inside <u-listbox> that is not inside a <li>, before or after the list, otherwise an <input list="my-id"> outside pointing to <u-listbox id="my-id">
-// NOTE: An <input> inside a <li> is never the filter input, as it is the checkbox or radio of an option, or belongs to it. Any other <input> than one to type text in is misuse, and left to the consumer
+// The filter input is the first <input> inside <u-listbox> that is not a checkbox or radio and not inside a <li>, before or after the list, otherwise an <input list="my-id"> outside pointing to <u-listbox id="my-id">
+// NOTE: An <input> inside a <li> is never the filter input, as it is the checkbox or radio of an option, or belongs to it. Any other <input> inside, i.e. a "Select all" checkbox or a second text input, never filters
 // With the popover attribute, a <button popovertarget> or an <input list> outside the <u-listbox> opens and closes it
 // NOTE: Only one element outside can open a <u-listbox>: one <button popovertarget> or one <input list>. Two combinations are not supported, and left to the consumer:
 // - More than one <button popovertarget>, or more than one <input list>, pointing to the same <u-listbox>, as only the first is set up as its combobox
@@ -579,6 +582,11 @@ if (isBrowser() && customElements.get("u-listbox") === UHTMLListboxElement) {
 // It starts over when focus enters from outside, the popover opens, the input is typed in, or the active option is no longer showing
 // No option is active when focus is outside the controls and options, the popover is closed, or no options are showing
 // Options never need focus, but can get it from a screen reader, and are then active until a key moves focus back to the owner
+// A press by mouse moves focus like the browser does, i.e. to the option, so text in the <u-listbox> can be selected. The click then moves focus back to the owner,
+// unless text is selected by then, as focus on an input clears the selection. Focus then stays where it is until a key moves it back to the owner
+// Focus the press moved to another control inside is left there, i.e. on a reset button
+// A press by touch never moves focus, also not to the list while the input is the owner, so the virtual keyboard is kept
+// A press never closes the popover by the focus it moves, as closing on a press outside is left to the browser
 // A <u-listboxcontent> directly before the input or the <button popovertarget> can make one of its items active instead, by pointing the same element to it.
 // The element then keeps pointing to the item, and no option is active, until <u-listboxcontent> releases it, focus leaves, the input is typed in, or an option is clicked
 //

@@ -1,4 +1,5 @@
 import {
+	afterRender,
 	ariaNotify,
 	attachStyle,
 	attr,
@@ -82,6 +83,7 @@ export class UHTMLListboxContentElement extends UHTMLElement {
 		this._unmutate = onMutation(this, render, { childList: true }); // Renders now, before observing, and when the consumer or a framework changes the children
 		on(this._root, EVENT_SYNC, this, true);
 		on(this, EVENTS_SELF, this, true);
+		afterRender(() => this._root && render(this)); // Once more, as the trigger directly after it can be connected after it, i.e. by a framework inserting one node at a time, while its <u-listbox> is already rendered and syncs no more
 	}
 	disconnectedCallback() {
 		const active = this.querySelector(`:scope > [${ACTIVE}]`);
@@ -430,7 +432,8 @@ const getData = (input: HTMLInputElement, item: boolean) => {
  * - Only children with slot="selected" are its own. All other children belong to the consumer, and are never removed, and their content is never changed.
  *   Only role, tabindex, id and data-activedescendant are written on them, as on every child, as the element owns them
  *   They are shown while nothing is selected, i.e. as a placeholder, and are hidden while something is, through the slot without name
- * - What it renders is rendered again when the children change, as a framework writing its own text can replace every child
+ * - What it renders is rendered again when the children change, as a framework writing its own text can replace every child,
+ *   and once more after frameworks have rendered, as its trigger can be connected after it, while its <u-listbox> is already rendered
  * - Content inside a button: the <data> when one option is selected, and the number of selected options when more are.
  *   The number is rendered by CSS, in ::before of the element itself, to be translatable
  * - Content inside a button, with another <u-listboxcontent> directly before the button: it has data-bridge, and only shows the number,

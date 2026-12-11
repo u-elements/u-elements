@@ -327,7 +327,10 @@ test.describe("DOM", () => {
 		await page.mouse.move(to.x + 5, to.y + 5);
 		await page.mouse.up();
 		await settled(page);
-		await expect.poll(read).toEqual(opened);
+		await expect
+			.poll(read)
+			.toMatchObject({ open: true, active: 1, pointers: 1 }); // Still open, with focus where the press left it, i.e. on the option
+		await focus("list-input");
 		await page.keyboard.press("Tab");
 		await expect.poll(read).toEqual(left);
 
@@ -1285,6 +1288,25 @@ test.describe("DOM", () => {
 		});
 
 		test.describe("placement", () => {
+			test("renders what is selected when its trigger is connected after it, and after the <u-listbox>", async ({
+				page,
+			}) => {
+				await page.evaluate((options) => {
+					const template = document.createElement("template");
+					template.innerHTML = `<u-listbox id="list" popover><ul>${options}</ul></u-listbox>
+						<u-listboxcontent id="content"></u-listboxcontent><input type="text" id="list-input" list="list" aria-label="Filter">`;
+					document.body.replaceChildren();
+					for (const el of [...template.content.children])
+						document.body.append(el); // One at a time, like a framework inserting nodes
+				}, THREE);
+				await expect(page.locator(ITEMS)).toHaveText([
+					"Norway",
+					"Sweden",
+					"Poland",
+				]);
+				await expect(page.locator("#content")).not.toHaveAttribute("tabindex"); // Not its own host, as the input is
+			});
+
 			test("prevents a click in a <label> from reaching its input", async ({
 				page,
 			}) => {
@@ -1345,6 +1367,24 @@ test.describe("DOM", () => {
 				await expect.poll(() => focus(page)).toBe("Sweden");
 				await page.keyboard.press("ArrowRight");
 				expect(await focus(page)).toBe("list-input");
+			});
+
+			test("makes the item pressed active, also inside the <u-listbox>", async ({
+				page,
+			}) => {
+				await mount(
+					page,
+					`<u-listbox id="list"><u-listboxcontent id="content"></u-listboxcontent>
+					<input type="text" id="list-input" aria-label="Filter"><ul>${THREE}</ul></u-listbox>`,
+				);
+				await expect(page.locator(ITEMS)).toHaveCount(3);
+				await page.mouse.move(...(await point(page, 0)));
+				await page.mouse.down();
+				expect(await focus(page)).toBe("Norway");
+				await expect(page.locator(INPUT)).toBeFocused(); // The press is left to <u-listboxcontent>, which moves focus to the input
+				await page.mouse.up();
+				await expect(page.locator(ITEMS)).toHaveText(["Sweden", "Poland"]);
+				await expect.poll(() => focus(page)).toBe("Sweden");
 			});
 
 			for (const [where, markup] of [
@@ -1725,6 +1765,69 @@ test.describe("DOM", () => {
 		await expectState(page, at("input", "Poland")); // Continues from where it was
 	});
 
+	for (const [around, wrap] of [
+		["nothing focusable", (html: string) => html],
+		[
+			"a focusable element",
+			(html: string) => `<main tabindex="-1">${html}</main>`, // Takes focus from a press on a text inside it
+		],
+	] as const)
+		test(`stays open by a press on a text outside the list, with ${around} around it`, async ({
+			page,
+		}) => {
+			const text = `<p id="text">Pick some</p><ul>`;
+			await mount(page, wrap(popover().replace("<ul>", text)));
+			await enter(page, POPOVER_INPUT);
+			await page.keyboard.press("ArrowDown");
+			await expectState(page, at("input", "Sweden"));
+
+			const box = await page.locator("#text").boundingBox();
+			if (!box) throw new Error("The text is not rendered");
+			await page.mouse.move(box.x + 2, box.y + box.height / 2);
+			await page.mouse.down();
+			await settled(page);
+			await expectState(page, { open: true, ...NONE }); // The press moved focus away from the input
+			await page.mouse.up();
+			await expectState(page, {
+				open: true,
+				focus: "input", // The click moves focus back, and the active option starts over
+				...at("input", "Norway"),
+			});
+
+			await page.locator("#text").click(); // Also when the press is over before the blur is handled
+			await settled(page);
+			await expectState(page, { open: true, focus: "input" });
+		});
+
+	test("lets text in an option be selected, and leaves focus on the option until a key", async ({
+		page,
+	}) => {
+		const selected = () => page.evaluate(() => `${getSelection()}`.trim());
+		await mount(page, popover());
+		await enter(page, POPOVER_INPUT);
+
+		await option(page, "Sweden").locator("label").click(); // A press alone selects nothing, so the click moves focus back to the input
+		await expectState(page, { focus: "input", checked: ["Sweden"] });
+		expect(await selected()).toBe("");
+
+		const box = await option(page, "Poland").locator("label").boundingBox();
+		if (!box) throw new Error("The option is not rendered");
+		const y = box.y + box.height / 2;
+		await page.mouse.move(box.x + box.width - 1, y); // From the end of the text and back over it. Not a double click, as Chromium does not select by a double click in a <label>
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width / 2, y, { steps: 5 });
+		await page.mouse.up();
+		await expect.poll(selected).not.toBe(""); // A focus on the input would clear the selection
+		expect("Poland").toContain(await selected());
+		await expectState(page, {
+			open: true,
+			focus: "option:Poland", // Whether the option also is picked is left to the browser, as only WebKit checks from a <label> text was selected in
+			...at("input", "Poland"),
+		});
+		await page.keyboard.press("ArrowUp");
+		await expectState(page, { focus: "input", ...at("input", "Sweden") }); // A key moves focus back to the input
+	});
+
 	test("follows a popover opened before it was defined", async ({ page }) => {
 		await page.route("**/late.html", (route) =>
 			route.fulfill({
@@ -1750,6 +1853,80 @@ test.describe("DOM", () => {
 		});
 		await page.keyboard.press("Escape");
 		await expectState(page, { open: false, ...NONE });
+	});
+
+	test("renders nothing after a reset when removed before the reset is followed", async ({
+		page,
+	}) => {
+		await mount(
+			page,
+			`<form><u-listbox id="list"><ul aria-label="Countries">${COUNTRIES}</ul></u-listbox></form>`,
+		);
+		const synced = await page.evaluate(async () => {
+			const listbox = document.getElementById("list") as HTMLElement;
+			let synced = 0;
+			listbox.addEventListener("u-listboxcontent-sync", () => synced++);
+			document.querySelector("form")?.reset();
+			listbox.remove();
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			return synced;
+		});
+		expect(synced).toBe(0);
+	});
+
+	test("filters only by the first input to type text in, and never by another input inside", async ({
+		page,
+	}) => {
+		const extra = `<label><input type="checkbox" id="all"> Select all</label><input type="text" id="note" aria-label="Note">`;
+		await mount(
+			page,
+			`<u-listbox id="list"><input type="text" id="list-input" aria-label="Filter">${extra}<ul>${COUNTRIES}</ul></u-listbox>`,
+		);
+		await page.locator("#all").click(); // Its value "on" would hide every option
+		await expectState(page, { shown: ["Norway", "Sweden", "Poland"] });
+		await page.locator("#note").fill("swe");
+		await expectState(page, { shown: ["Norway", "Sweden", "Poland"] });
+		await expect(page.locator("#note")).not.toHaveAttribute("role");
+		await page.locator(INPUT).fill("swe");
+		await expectState(page, { shown: ["Sweden"] });
+	});
+
+	test("warns once about a list without a name", async ({ page }) => {
+		const warnings: string[] = [];
+		page.on("console", (msg) => {
+			if (msg.text().startsWith("u-listbox: Missing label"))
+				warnings.push(msg.text());
+		});
+		await mount(
+			page,
+			`<u-listbox id="list"><input type="text" id="list-input"><ul>${COUNTRIES}</ul></u-listbox>`,
+		);
+		await page.locator(INPUT).focus();
+		await page.keyboard.type("swe", { delay: 20 });
+		await expectState(page, { shown: ["Sweden"] });
+		await settled(page);
+		expect(warnings).toHaveLength(1);
+	});
+
+	test.describe("by touch", () => {
+		test.use({ hasTouch: true });
+
+		test("keeps focus on the input by a tap on the list around the options", async ({
+			page,
+		}) => {
+			await mount(
+				page,
+				`<u-listbox id="list"><input type="text" id="list-input" aria-label="Filter">
+				<ul style="padding: 30px">${COUNTRIES}</ul></u-listbox>`,
+			);
+			await page.locator(INPUT).tap();
+			await expect(page.locator(INPUT)).toBeFocused();
+			const box = await page.locator(LIST).boundingBox();
+			if (!box) throw new Error("The list is not rendered");
+			await page.touchscreen.tap(box.x + 8, box.y + 8); // In the padding of the list
+			await settled(page);
+			await expect(page.locator(INPUT)).toBeFocused(); // Focus on the list would close the virtual keyboard
+		});
 	});
 
 	test("follows a reset of a form that the options belong to by the form attribute", async ({

@@ -203,8 +203,8 @@ const render = (me: UHTMLListboxContentElement, r?: MutationRecord[]) => {
 
 	// The active item was removed by the consumer
 	const id = attr(host, ACTIVEDESCENDANT);
-	const record = id ? r?.find((r) => findId(r.removedNodes, id)) : undefined;
-	const prev = record && (findId(record.removedNodes, id) as Element);
+	const record = id ? r?.find((r) => findById(r.removedNodes, id)) : undefined;
+	const prev = record && (findById(record.removedNodes, id) as Element);
 	if (prev && prev.parentNode !== me)
 		onRemoved(me, host, prev, getNear(-1, record) || getNear(1, record));
 };
@@ -245,14 +245,9 @@ const onRemoved = (
 const onFocus = (me: UHTMLListboxContentElement, e: Event) => {
 	const host = getHost(me);
 	if (!host) return;
-	const el = e.target as Node;
-	const items = getItems(me);
 	ariaNotify();
-	if (el !== me) {
-		const item = items.find((i) => i.contains(el));
-		return setActive(me, host, item);
-	}
-	if (!getActive(me, host)) setActive(me, host, items[0]);
+	if (e.target !== me) return setActive(me, host, getItemAt(me, e));
+	if (!getActive(me, host)) setActive(me, host, getItems(me)[0]);
 };
 
 // No active item when focus has left the host and the items
@@ -268,7 +263,7 @@ const onBlur = (me: UHTMLListboxContentElement) => {
 const onMouseDown = (me: UHTMLListboxContentElement, e: MouseEvent) => {
 	const host = getHost(me);
 	if (!host) return; // Never prevent inside button
-	const item = getItems(me).find((item) => item.contains(e.target as Node));
+	const item = getItemAt(me, e);
 	e.preventDefault();
 	if (isTouch()) return; // No focus by touch, as focus on an <input> opens the virtual keyboard. The click still removes the item
 	if (getFocused(me) !== host) setFocus(host);
@@ -278,7 +273,7 @@ const onMouseDown = (me: UHTMLListboxContentElement, e: MouseEvent) => {
 const onClick = (me: UHTMLListboxContentElement, e: MouseEvent) => {
 	if (me._button) return; // Never prevent inside button
 	if (me.closest("label")) e.preventDefault(); // Prevent clicks if inside <label>
-	const item = getItems(me).find((item) => item.contains(e.target as Node));
+	const item = getItemAt(me, e);
 	if (item?.slot !== SLOT || attr(me, "aria-readonly")) return; // The item of the consumer is removed by the consumer, and the copy of a radio never
 	const checked = getListbox(me)?.querySelectorAll(CHECKED) || [];
 	const value = attr(item, "value");
@@ -368,7 +363,11 @@ const getItems = (me: UHTMLListboxContentElement) => {
 	return slot.assignedElements() as HTMLElement[];
 };
 
-const findId = (nodes: NodeList, id: string | null): Node | undefined =>
+// The item an event happened in
+const getItemAt = (me: UHTMLListboxContentElement, e: Event) =>
+	getItems(me).find((item) => item.contains(e.target as Node));
+
+const findById = (nodes: NodeList, id: string | null): Node | undefined =>
 	ARR.find.call(nodes, (n: Element) => n.id === id);
 
 // On both slots, as an item inherits from the slot it is in

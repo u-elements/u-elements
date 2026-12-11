@@ -228,7 +228,7 @@ An `<a>` directly in a `<li>` is an option too, reached and filtered like the ot
 </u-listbox>
 ```
 
-The `<a>` itself gets `role="option"`, and its `<li>` gets `role="none"`. Enter on the active link is a real click, so it is followed by the browser, or by your router, and the popover closes. Set `hidden` on the `<a>` to hide the link, and `<u-listbox>` hides its `<li>`. Links and options to select can be mixed in the same list.
+The `<a>` itself gets `role="option"` and `aria-selected="false"`, as it is never selected, and its `<li>` gets `role="none"`. Enter on the active link is a real click, so it is followed by the browser, or by your router, and the popover closes. Set `hidden` on the `<a>` to hide the link, and `<u-listbox>` hides its `<li>`. Links and options to select can be mixed in the same list.
 
 ## Selected options
 
@@ -404,7 +404,7 @@ The `<input>` filtering the options is found as described in [the parts](#the-pa
 
 Inputs inside a `<li>` belong to the options, so a `type="hidden"` next to a checkbox is fine there. Outside the `<li>` elements, only put an input to type text in inside the `<u-listbox>`.
 
-- `role="combobox"`, `aria-controls` and `aria-expanded` are added by `<u-listbox>`, along with `autocomplete="off"` and `enterkeyhint="done"`, also over what you have set
+- `role="combobox"`, `aria-controls`, `aria-expanded` and `aria-autocomplete="list"` are added by `<u-listbox>`, along with `autocomplete="off"` and `enterkeyhint="done"`, also over what you have set
 - `aria-expanded` is `false` while no options are showing, also while the popover is open, as the `<ul>` it controls is then hidden. The `<button>` follows the popover only, as it still shows the [`<output>`](#output)
 - An `<input>` inside the popover is emptied when the popover closes, and dispatches `input`, so it opens unfiltered. An `<input>` outside the `<u-listbox>`, or inside one without `popover`, is never emptied
 - Focus is moved to the `<input>` by `<u-listbox>` when its popover opens, so you do not need `autofocus`. An `autofocus` inside the popover is overridden, as the popover is a combobox to the user, and not a dialog

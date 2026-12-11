@@ -74,7 +74,7 @@ export const UHTMLListboxShadowRoot = declarativeShadowRoot(UHTMLListboxStyle);
  */
 export class UHTMLListboxElement extends UHTMLElement {
 	_live?: ReturnType<typeof setTimeout> | number; // Pending announcement of hits
-	_open?: boolean; // Used when popover
+	_open?: boolean; // Open as of the last toggle event, undefined without popover. Not read from :popover-open, as a press outside closes the popover before its click arrives, and onClick must still see it as open to not open it again
 	_options = new Set<HTMLElement>();
 	_owners?: HTMLElement[]; // What was last set up as owners, to clean up the ones that no longer are. Never used to find the owners
 	_root?: Document | ShadowRoot;
@@ -289,7 +289,7 @@ const onReset = (me: UHTMLListboxElement) =>
 
 const onToggle = (me: UHTMLListboxElement, event: Partial<ToggleEvent>) => {
 	if (event.target !== me) return;
-	me._open = me.popover ? event.newState === "open" : undefined; // Cache open state. Not a popover when the attribute was removed while open, as the toggle event of closing arrives after
+	me._open = me.popover ? event.newState === "open" : undefined; // Keep open state, see _open. Not a popover when the attribute was removed while open, as the toggle event of closing arrives after
 	if (me._open) setFocus(getOwners(me)[0]); // Move focus to owner
 	const input = me._open === false ? getInput(me) : null;
 	if (input?.value && me.contains(input))
@@ -300,7 +300,7 @@ const onToggle = (me: UHTMLListboxElement, event: Partial<ToggleEvent>) => {
 
 const onPointer = (event: Partial<PointerEvent>) => {
 	IS_PRESS = event.type === "pointerdown";
-	isTouch(event);
+	isTouch(event); // Records whether the press is by touch, read later by both elements
 };
 
 const syncOwners = (
@@ -308,30 +308,33 @@ const syncOwners = (
 	setup = true,
 	owners = getOwners(me),
 ) => {
-	const listId = getList(me)?.id ?? null;
+	const list = getList(me);
+	const listId = list?.id ?? null; // Before useId, so an owner pointing to another list is not cleaned up
 	const next = setup ? owners : [];
 	const all = next.concat(me._owners || []); // Also check previous owners to clean up
 	me._owners = next;
 
 	for (const el of all) {
-		const setup = next.includes(el);
+		const own = next.includes(el); // false for a previous owner to clean up
 		const input = el.nodeName === "INPUT";
 		const expanded = me._open !== false && (!input || !!me._options.size); // The input controls the list, which is hidden without options, while the button opens the popover, which still shows the <output>
-		if (!setup && attr(el, "aria-controls") !== listId) continue;
-		if (!setup) setActiveDescendant(el, null);
+		if (!own && attr(el, "aria-controls") !== listId) continue;
+		if (!own) setActiveDescendant(el, null);
 		if (el.nodeName === "BUTTON" || input) {
-			attr(el, "aria-controls", setup ? useId(getList(me)) : null);
-			prop(el, "ariaExpanded", setup ? `${expanded}` : null);
-			prop(el, "role", setup ? "combobox" : null);
+			attr(el, "aria-controls", own ? useId(list) : null);
+			prop(el, "ariaExpanded", own ? `${expanded}` : null);
+			prop(el, "role", own ? "combobox" : null);
 		}
 		if (input) {
-			attr(el, "enterkeyhint", setup ? "done" : null);
-			attr(el, "autocomplete", setup ? "off" : null);
+			attr(el, "aria-autocomplete", own ? "list" : null); // The input filters the list, see https://www.w3.org/WAI/ARIA/apg/patterns/combobox/
+			attr(el, "enterkeyhint", own ? "done" : null);
+			attr(el, "autocomplete", own ? "off" : null);
 		}
 	}
 };
 
-// take is true when the owner takes over from an active item of <u-listboxcontent>, i.e. when typing or clicking an option
+// next is the option to make active, or true to start over: the option with focus, the typeahead match, the first selected, otherwise the first option.
+// force is true when the owner takes over from an active item of <u-listboxcontent>, i.e. when typing or clicking an option
 const syncActive = (
 	me: UHTMLListboxElement,
 	next?: Element | true | null,
@@ -377,7 +380,7 @@ const render = (me: UHTMLListboxElement, typing?: HTMLInputElement) => {
 	const input = typing || getInput(me);
 	const query = normalize(input?.value);
 	const button = getButton(me);
-	const owners = [input, button, list].filter(Boolean) as HTMLElement[]; // Found once, as finding the input scans the options
+	const owners = getOwners(me, input, button, list); // Found once, as finding the input scans the options
 
 	for (const item of me.getElementsByTagName("li")) {
 		const child = item.firstElementChild as HTMLElement | null;
@@ -399,12 +402,11 @@ const render = (me: UHTMLListboxElement, typing?: HTMLInputElement) => {
 		// Setup item
 		prop(item, "ariaSelected", control ? `${control.checked}` : null); // Firefox defaults to "selected" unless aria-selected="false" is set
 		prop(item, "role", control ? "option" : "none");
-		if (link) prop(link, "role", "option");
-		else if (control) {
-			multiple ||= `${control.type === "checkbox"}`;
-			attr(control, "tabindex", "-1"); // tabindex makes ARC Toolkit not report interactive input
-			prop(control, "inert", true);
-		}
+		prop(link, "ariaSelected", FALSE); // Followed and never selected. Explicit, as Firefox defaults to "selected" unless aria-selected="false" is set
+		prop(link, "role", "option");
+		attr(control, "tabindex", "-1"); // tabindex makes ARC Toolkit not report interactive input
+		prop(control, "inert", true);
+		if (control) multiple ||= `${control.type === "checkbox"}`;
 		if (option) {
 			// biome-ignore format: check for hidden
 			const hide = child?.hidden || control?.disabled || (filter && !!query && !normalize(item.textContent).includes(query));
@@ -444,8 +446,9 @@ const render = (me: UHTMLListboxElement, typing?: HTMLInputElement) => {
 		}
 	}
 
-	// biome-ignore format: check for change
-	if (typing || (((!count && status !== me._status) || changed || prev.size !== count) && input === getFocused(me)))
+	const statusChange = !count && status !== me._status;
+	const optsChange = changed || prev.size !== count;
+	if (typing || ((statusChange || optsChange) && input === getFocused(me)))
 		me._live = setTimeout(onLive, 500, me, clearTimeout(me._live)); // Announce when typing pauses, and when the options showing or the text of the <output> change while focus is in the input, i.e. when the consumer renders results from an API
 	me._status = status;
 
@@ -488,8 +491,13 @@ const getLabel = (
 	input = getInput(me),
 ) => getInputLabel(button || input || me) || getText(button);
 
-const getOwners = (me: UHTMLListboxElement) =>
-	[getInput(me), getButton(me), getList(me)].filter(Boolean) as HTMLElement[];
+// The elements that can have focus while picking, in order: the first is the owner, that points to the active option
+const getOwners = (
+	me: UHTMLListboxElement,
+	input = getInput(me),
+	button = getButton(me),
+	list = getList(me),
+) => [input, button, list].filter(Boolean) as HTMLElement[];
 
 // The typeahead match, searching from the active option and around
 const getTyped = (opts: HTMLElement[], active = -1) => {

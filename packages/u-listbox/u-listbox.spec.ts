@@ -402,6 +402,7 @@ test.describe("DOM", () => {
 			"aria-controls",
 			"aria-expanded",
 			"autocomplete",
+			"aria-autocomplete",
 			"enterkeyhint",
 		];
 
@@ -2083,6 +2084,7 @@ test.describe("DOM", () => {
 		await expect(input).not.toHaveAttribute("role");
 		await expect(input).not.toHaveAttribute("aria-controls");
 		await expect(input).not.toHaveAttribute("autocomplete");
+		await expect(input).not.toHaveAttribute("aria-autocomplete");
 	});
 
 	test("lets an input after the list be typed in", async ({ page }) => {

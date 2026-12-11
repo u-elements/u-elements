@@ -76,6 +76,10 @@ export const setupTests = ({ render }: SuiteContext) => {
 						"enterkeyhint",
 						"done",
 					);
+					await expect(page.locator(INPUT)).toHaveAttribute(
+						"aria-autocomplete",
+						"list",
+					);
 				}
 			});
 		}
@@ -101,7 +105,7 @@ export const setupTests = ({ render }: SuiteContext) => {
 			for (const link of await links.all()) {
 				await expect(link).toHaveAttribute("role", "option");
 				await expect(link).toHaveAttribute("tabindex", "-1");
-				await expect(link).not.toHaveAttribute("aria-selected"); // A link is followed, not selected
+				await expect(link).toHaveAttribute("aria-selected", "false"); // A link is followed, not selected
 				await expect(link.locator("xpath=..")).toHaveAttribute("role", "none");
 			}
 		});

@@ -159,7 +159,9 @@ export const pickTests = ({ render }: SuiteContext) => {
 			await expectState(page, at("input", "Germany"));
 			await page.keyboard.press("Enter");
 			await expect.poll(hash).toBe("#de");
-			await expect(page.locator(`${LIST} [aria-selected]`)).toHaveCount(0); // Followed, not selected
+			await expect(page.locator(`${LIST} [aria-selected="true"]`)).toHaveCount(
+				0,
+			); // Followed, not selected
 		});
 
 		test("follows a link and closes, by Enter and by click", async ({

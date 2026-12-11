@@ -4,10 +4,11 @@ import { attr, getRoot, useId } from "../utils";
 // on the event between them, and on which <input> and <button> belong to a <u-listbox>.
 // Taking the <u-listbox> as a plain element, so this file imports from neither of them
 
-// The input filtering inside: the first one to type text in, and not in an option, i.e. the checkbox or radio, or a hidden input next to it. A <li> around <u-listbox> is the consumer's
 export const ACTIVE = "data-activedescendant"; // On the active option or item, for styling, as it does not have focus
 export const ACTIVEDESCENDANT = "aria-activedescendant"; // On the element with focus, pointing to the active option or item
 export const EVENT_SYNC = "u-listboxcontent-sync"; // Internal event from <u-listbox> to every <u-listboxcontent> in its root, intentionally undocumented
+
+// The input filtering inside: the first one to type text in, and not in an option, i.e. the checkbox or radio, or a hidden input next to it. A <li> around <u-listbox> is the consumer's
 export const CSS_INPUT =
 	'input:not([type="checkbox"],[type="radio"],:scope li input)' as "input";
 

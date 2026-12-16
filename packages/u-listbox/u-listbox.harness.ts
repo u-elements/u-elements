@@ -9,17 +9,19 @@
  *
  * <form id="{id}-form">
  *   [<label for="{id}-button or {id}-input">]
- *   [<u-listboxcontent id="{id}-content">]             content, without button, directly before the outside input
- *   [<input id="{id}-input" list="{id}">]              input: "outside"
- *   [<u-listboxcontent id="{id}-content">]             content, with button, directly before it
- *   [<button id="{id}-button" popovertarget="{id}">    button, with the text "Choose", or with placeholder:
+ *   [<u-listboxcontent id="{id}-content">]                 content, without button, directly before the outside input
+ *   [<input id="{id}-input" aria-controls="{id}">]         input: "outside"
+ *   [<u-listboxcontent id="{id}-content">]                 content, with button, directly before it
+ *   [<button id="{id}-button" popovertarget="{id}-popover" aria-controls="{id}"> button, with the text "Choose", or with placeholder:
  *     [<u-listboxcontent id="{id}-placeholder">{placeholder}</u-listboxcontent>]
  *   </button>]
- *   <u-listbox id="{id}" [popover]>
- *     [<input id="{id}-input">]                        input: "inside"
- *     <ul><li><label><input type="checkbox|radio">Text</label></li> or <li><a>Text</a></li></ul>
- *     [<button id="{id}-reset" type="reset">]          reset, after the list
- *   </u-listbox>
+ *   <div id="{id}-popover" [popover]>
+ *     [<input id="{id}-input" aria-controls="{id}">]       input: "inside", meaning inside the popover
+ *     <u-listbox id="{id}">
+ *       <ul><li><label><input type="checkbox|radio">Text</label></li> or <li><a>Text</a></li></ul>
+ *     </u-listbox>
+ *     [<button id="{id}-reset" type="reset">]              reset, after the <u-listbox>
+ *   </div>
  *   <input id="{id}-after">
  *   <button type="submit">
  * </form>
@@ -34,8 +36,7 @@ export type Option = {
 	key: string; // Framework key, and the value of the checkbox or radio, or the hash of the link
 	text: string;
 	group?: string; // Title of the group the option is rendered in. Options of a group must follow each other
-	disabled?: boolean; // On the checkbox or radio
-	hidden?: boolean; // On the label or link
+	hidden?: boolean; // On the <li>, which is the consumer's to write only with nofilter
 };
 export type Group = { key: string; title: string; options: Option[] };
 
@@ -46,14 +47,14 @@ export type HarnessConfig = {
 	checked: string[]; // Keys of the checked options
 	controlled: boolean; // true: checked is rendered from state, which the change handler writes. false: only the initial state is rendered
 	preventClick: boolean; // The click handler of a checkbox or radio calls preventDefault
-	popover: boolean; // popover on <u-listbox>
+	popover: boolean; // popover on the <div> around <u-listbox>
 	button: boolean; // Render a <button popovertarget>
-	input: "inside" | "outside" | null; // Render a filter input inside <u-listbox>, or before it with list pointing to it
+	input: "inside" | "outside" | null; // Render a filter input in the <div> around <u-listbox>, or before that <div>
 	inputKey: number; // Change to force the framework to re-create the input
 	value: string; // Bound value of the filter input
 	nofilter: boolean; // data-nofilter on <u-listbox>
 	replaceOptionsOnInput: Option[] | null; // Consumer pattern: replace the options from the input handler
-	reset: boolean; // Render a <button type="reset"> inside <u-listbox>, after the list
+	reset: boolean; // Render a <button type="reset"> in the <div> around <u-listbox>, after it
 	content: boolean; // Render a <u-listboxcontent> directly before the button, otherwise before the outside input
 	placeholder: string | null; // Render a <u-listboxcontent> inside the button, with this text as the content of the consumer
 	rewrite: number; // Bump to re-render with unchanged values
@@ -144,13 +145,6 @@ export const SETUPS = [
 	OUTSIDE_INPUT,
 ];
 
-// The ways to hide an option
-export const HIDES: { name: string; type: Type; patch: Partial<Option> }[] = [
-	{ name: "disabled input", type: "checkbox", patch: { disabled: true } },
-	{ name: "hidden label", type: "checkbox", patch: { hidden: true } },
-	{ name: "hidden link", type: "link", patch: { hidden: true } },
-];
-
 export const ids = ({ id }: Pick<HarnessConfig, "id">) => ({
 	after: `${id}-after`,
 	button: `${id}-button`,
@@ -158,6 +152,7 @@ export const ids = ({ id }: Pick<HarnessConfig, "id">) => ({
 	form: `${id}-form`,
 	input: `${id}-input`,
 	placeholder: `${id}-placeholder`,
+	popover: `${id}-popover`,
 	reset: `${id}-reset`,
 });
 
@@ -177,9 +172,14 @@ export const contentBefore = (cfg: HarnessConfig) => {
 // Attributes for <u-listbox>. null removes the attribute in every framework
 export const listboxAttrs = (cfg: HarnessConfig) => ({
 	id: cfg.id,
-	popover: cfg.popover ? "auto" : null,
 	"data-nofilter": cfg.nofilter ? "" : null,
 	"data-rewrite": `${cfg.rewrite}`,
+});
+
+// Attributes for the <div> around <u-listbox>, which is the popover
+export const popoverAttrs = (cfg: HarnessConfig) => ({
+	id: ids(cfg).popover,
+	popover: cfg.popover ? "auto" : null,
 });
 
 // Attributes for the filter input, only present when set. An inside input has no <label>, so it is named by aria-label
@@ -187,7 +187,7 @@ export const inputAttrs = (cfg: HarnessConfig) =>
 	defined({
 		id: ids(cfg).input,
 		type: "text" as const, // Not search, as Chromium and Firefox empty a search input on Escape
-		list: cfg.input === "outside" ? cfg.id : undefined,
+		"aria-controls": cfg.id,
 		"aria-label": cfg.input === "inside" ? "Filter" : undefined,
 	});
 

@@ -21,6 +21,7 @@ import {
 	isGroup,
 	labelFor,
 	listboxAttrs,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 import { AttrsDirective } from "./harness";
@@ -54,7 +55,7 @@ export const providers = (cfg: HarnessConfig) => [
 				<u-listboxcontent [id]="ids(cfg()).content"></u-listboxcontent>
 			}
 			@if (cfg().button) {
-				<button type="button" [id]="ids(cfg()).button" [attr.popovertarget]="cfg().id">
+				<button type="button" [id]="ids(cfg()).button" [attr.popovertarget]="ids(cfg()).popover" [attr.aria-controls]="cfg().id">
 					@if (cfg().placeholder === null) {
 						Choose
 					} @else {
@@ -62,27 +63,29 @@ export const providers = (cfg: HarnessConfig) => [
 					}
 				</button>
 			}
-			<u-listbox [attrs]="listboxAttrs(cfg())">
+			<div [attrs]="popoverAttrs(cfg())">
 				@if (cfg().input === 'inside') {
 					<ng-container *ngTemplateOutlet="filter" />
 				}
-				<ul>
-					@for (node of tree(cfg().options); track node.key) {
-						@if (isGroup(node)) {
-							<li>
-								<strong>{{ node.title }}</strong>
-								<ul>
-									@for (option of node.options; track option.key) {
-										<ng-container *ngTemplateOutlet="item; context: { $implicit: option }" />
-									}
-								</ul>
-							</li>
-						} @else {
-							<ng-container *ngTemplateOutlet="item; context: { $implicit: node }" />
+				<u-listbox [attrs]="listboxAttrs(cfg())">
+					<ul>
+						@for (node of tree(cfg().options); track node.key) {
+							@if (isGroup(node)) {
+								<li>
+									<strong>{{ node.title }}</strong>
+									<ul>
+										@for (option of node.options; track option.key) {
+											<ng-container *ngTemplateOutlet="item; context: { $implicit: option }" />
+										}
+									</ul>
+								</li>
+							} @else {
+								<ng-container *ngTemplateOutlet="item; context: { $implicit: node }" />
+							}
 						}
-					}
-				</ul>
-			</u-listbox>
+					</ul>
+				</u-listbox>
+			</div>
 			<input [id]="ids(cfg()).after" aria-label="After" />
 		</form>
 
@@ -111,6 +114,7 @@ export class Page {
 	isChecked = isChecked;
 	isGroup = isGroup;
 	labelFor = labelFor;
+	popoverAttrs = popoverAttrs;
 	listboxAttrs = listboxAttrs;
 	tree = tree;
 

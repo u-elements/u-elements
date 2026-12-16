@@ -1,6 +1,6 @@
 // Setup: roles, relations and which options there are. Part of the shared u-listbox suite, see ../u-listbox.suite.ts
 import { expect, test } from "../../test";
-import { HIDES, OPTIONS, SETUPS } from "../u-listbox.harness";
+import { OPTIONS, SETUPS } from "../u-listbox.harness";
 import {
 	BUTTON,
 	expectState,
@@ -18,17 +18,18 @@ export const setupTests = ({ render }: SuiteContext) => {
 				await render(page, cfg);
 				const list = page.locator(LIST);
 				const options = page.locator(OPTION);
-				const group = page.locator(`${LIST} ul`);
+				const group = page.locator(`${LIST} li ul`);
 				const title = page.locator(`${LIST} strong`);
 				const expanded = `${!cfg.popover}`; // A popover starts closed, and without one the options are always showing
 
 				await expect(list).toHaveAttribute("role", "listbox");
-				const label =
-					cfg.button || cfg.input === "outside" ? "Country" : "Filter"; // Named by the <label> of the button, or without a button by the <label> or aria-label of the input
-				await expect(list).toHaveAttribute(
-					"aria-label",
-					cfg.button || cfg.input ? label : "", // Without a button or an input there is no name to write, so the consumer names the list
-				);
+				await expect(page.locator(`${LIST} > ul`)).toHaveAttribute(
+					"role",
+					"none",
+				); // The <u-listbox> is the listbox
+				if (cfg.button || cfg.input)
+					await expect(list).toHaveAttribute("aria-label", "listbox"); // From --sr-label, as a control names itself, and the listbox is named apart from it
+				else await expect(list).not.toHaveAttribute("aria-label"); // Without a control there is no name to write, so the consumer names the list
 				await expect(list).toHaveAttribute(
 					"tabindex",
 					owner === "list" ? "0" : "-1", // Only a tab stop when it is the owner
@@ -57,15 +58,17 @@ export const setupTests = ({ render }: SuiteContext) => {
 
 				const controls = [cfg.button ? BUTTON : "", cfg.input ? INPUT : ""];
 				const focusable = cfg.button ? BUTTON : cfg.input ? INPUT : LIST;
-				await page.locator(focusable).focus(); // Controls are set up on connect, or on focus when the consumer renders or points them to the listbox later, like Angular binding id and popovertarget
+				await page.locator(focusable).focus(); // Controls are set up on connect, or on focus when the consumer renders or points them to the listbox later, like Angular binding id and aria-controls
 				for (const selector of controls.filter(Boolean)) {
 					const control = page.locator(selector);
 					await expect(control).toHaveAttribute("role", "combobox");
+					await expect(control).toHaveAttribute("aria-controls", "list"); // The consumer's, left alone
+					const inside =
+						selector === INPUT && cfg.input === "inside" && cfg.popover; // Always expanded in the popover, as the listbox is next to it
 					await expect(control).toHaveAttribute(
-						"aria-controls",
-						(await list.getAttribute("id")) || "missing", // Generated when the first control is set up
+						"aria-expanded",
+						inside ? "true" : expanded,
 					);
-					await expect(control).toHaveAttribute("aria-expanded", expanded);
 				}
 				if (cfg.input) {
 					await expect(page.locator(INPUT)).toHaveAttribute(
@@ -109,20 +112,5 @@ export const setupTests = ({ render }: SuiteContext) => {
 				await expect(link.locator("xpath=..")).toHaveAttribute("role", "none");
 			}
 		});
-
-		for (const { name, type, patch } of HIDES) {
-			test(`hides an option with a ${name}`, async ({ page }) => {
-				const options = OPTIONS.map((option) =>
-					option.key === "se" ? { ...option, ...patch } : option,
-				);
-
-				await render(page, { options, type });
-				await expectState(page, { shown: ["Norway", "Germany", "Poland"] });
-				await expect(page.locator(`${LIST} > li`).nth(1)).toHaveAttribute(
-					"hidden",
-					"",
-				);
-			});
-		}
 	});
 };

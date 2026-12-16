@@ -18,6 +18,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 import {
@@ -40,6 +41,7 @@ type State = {
 type Inst = Instance<HarnessConfig, State>;
 
 const keys = new WeakMap<Element, string>(); // Options have no id, so keys can not be read back from the DOM
+const hiddens = new WeakMap<Element, boolean>(); // What was rendered, as a framework only writes hidden when state changes, and <u-listbox> writes it too while filtering
 const keyed = (parent: Element) =>
 	new Map([...parent.children].map((el) => [keys.get(el) || "", el]));
 
@@ -47,12 +49,13 @@ const syncOption = (inst: Inst, option: Option, el?: Element) => {
 	const { cfg } = inst;
 	const li = el || create("li");
 	keys.set(li, option.key);
+	if (hiddens.get(li) !== !!option.hidden) li.hidden = !!option.hidden;
+	hiddens.set(li, !!option.hidden);
 
 	if (cfg.type === "link") {
 		const link = (li.firstElementChild ||
 			li.appendChild(create("a"))) as HTMLAnchorElement;
 		setAttr(link, "href", `#${option.key}`);
-		if (link.hidden !== !!option.hidden) link.hidden = !!option.hidden;
 		if (link.textContent !== option.text) link.textContent = option.text;
 		return li;
 	}
@@ -74,9 +77,6 @@ const syncOption = (inst: Inst, option: Option, el?: Element) => {
 	}
 	const text = input.nextSibling as Text;
 	const checked = isChecked(cfg, option);
-	const label = input.parentElement as HTMLLabelElement;
-	if (label.hidden !== !!option.hidden) label.hidden = !!option.hidden;
-	if (input.disabled !== !!option.disabled) input.disabled = !!option.disabled;
 	if (cfg.controlled && input.checked !== checked) input.checked = checked; // Through the property, like frameworks write it
 	if (text.data !== option.text) text.data = option.text;
 	return li;
@@ -111,10 +111,12 @@ const syncOptions = (inst: Inst) => {
 	);
 };
 
-const syncAttrs = ({ cfg, listbox }: Inst) => {
-	if (!listbox) return;
+const syncAttrs = ({ cfg, listbox, list }: Inst) => {
+	if (!listbox || !list) return;
 	for (const [name, value] of Object.entries(listboxAttrs(cfg)))
 		setAttr(listbox, name, value);
+	for (const [name, value] of Object.entries(popoverAttrs(cfg)))
+		setAttr(listbox.parentElement as Element, name, value);
 };
 
 // The label, input, button and reset button are created, moved and removed as the config asks for them
@@ -123,18 +125,24 @@ const syncControls = (inst: Inst) => {
 	if (!form || !listbox || !list) return;
 	const id = ids(cfg);
 	const find = (selector: string) => form.querySelector(selector);
+	const popover = listbox.parentElement as HTMLElement;
 
 	let button = find(`#${id.button}`);
 	if (cfg.button && !button) {
 		button = create(
 			"button",
-			{ id: id.button, type: "button", popovertarget: cfg.id },
+			{
+				id: id.button,
+				type: "button",
+				popovertarget: id.popover,
+				"aria-controls": cfg.id,
+			},
 			"Choose",
 		);
-		form.insertBefore(button, listbox);
+		form.insertBefore(button, popover);
 	} else if (!cfg.button) button?.remove();
 
-	const inside = inst.input?.parentElement === listbox;
+	const inside = inst.input?.parentElement === popover;
 	if (
 		inst.input &&
 		(inst.inputKey !== cfg.inputKey ||
@@ -150,8 +158,8 @@ const syncControls = (inst: Inst) => {
 		input.addEventListener("input", (event) =>
 			handleInput(event, inst.cfg, inst.patch),
 		);
-		if (cfg.input === "inside") listbox.prepend(input);
-		else form.insertBefore(input, find(`#${id.button}`) || listbox);
+		if (cfg.input === "inside") popover.prepend(input);
+		else form.insertBefore(input, find(`#${id.button}`) || popover);
 		inst.input = input;
 	}
 	if (inst.input) {
@@ -186,7 +194,7 @@ const syncControls = (inst: Inst) => {
 
 	const reset = find(`#${id.reset}`);
 	if (cfg.reset && !reset)
-		list.after(create("button", { id: id.reset, type: "reset" }, "Reset"));
+		listbox.after(create("button", { id: id.reset, type: "reset" }, "Reset"));
 	else if (!cfg.reset) reset?.remove();
 
 	const label = find(":scope > label");
@@ -220,9 +228,11 @@ mountHarness<HarnessConfig, State>(DEFAULTS, {
 		form.addEventListener("reset", (event) =>
 			handleReset(event, inst.cfg, patch),
 		);
+		const popover = create("div");
 		listbox.append(list);
+		popover.append(listbox);
 		form.append(
-			listbox,
+			popover,
 			create("input", { id: id.after, "aria-label": "After" }),
 			create("button", { type: "submit" }, "Send"),
 		);

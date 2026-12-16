@@ -3,7 +3,6 @@
 import { logged, resetLog, settled } from "../../suite";
 import { expect, test } from "../../test";
 import {
-	HIDES,
 	INLINE,
 	INLINE_INPUT,
 	OPTIONS,
@@ -74,7 +73,7 @@ export const stateTests = ({ render }: SuiteContext) => {
 					value: "o",
 					shown: ["Norway", "Poland"],
 					selected: ["Germany"],
-					...at("input", "Poland"),
+					...at("Poland"),
 				});
 				await expect(list).toHaveAttribute("role", "listbox");
 				await expect(option(page, "Poland")).toHaveAttribute("tabindex", "-1");
@@ -87,7 +86,7 @@ export const stateTests = ({ render }: SuiteContext) => {
 
 			await enter(page, POPOVER_INPUT);
 			await page.keyboard.press("o");
-			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("ArrowUp"); // The last option showing
 			await written();
 			await update(page, { rewrite: 1 }); // Renders again with the same options
 			await settled(page);
@@ -101,18 +100,18 @@ export const stateTests = ({ render }: SuiteContext) => {
 
 			await enter(page, INLINE_INPUT);
 			await page.keyboard.press("o");
-			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("ArrowUp");
 			await expectState(page, {
 				shown: ["Norway", "Poland"],
-				...at("input", "Poland"),
+				...at("Poland"),
 			});
 			await update(page, { options: renamed("Polen") }); // Same element, as the key is the same
 			await expectState(page, {
 				shown: ["Norway", "Polen"],
-				...at("input", "Polen"), // Still the active option
+				...at("Polen"), // Still the active option
 			});
 			await update(page, { options: renamed("Tsjekkia") }); // No longer contains what is typed
-			await expectState(page, { shown: ["Norway"], ...at("input", "Norway") });
+			await expectState(page, { shown: ["Norway"], ...NONE }); // Starts over
 		});
 
 		test("starts over on options replaced by new elements while open", async ({
@@ -121,7 +120,7 @@ export const stateTests = ({ render }: SuiteContext) => {
 			await render(page, { ...POPOVER_INPUT.cfg, nofilter: true });
 			await enter(page, POPOVER_INPUT);
 			await page.keyboard.press("PageDown"); // Not End, which moves the caret in the input
-			await expectState(page, at("input", "Poland"));
+			await expectState(page, at("Poland"));
 
 			await update(page, {
 				checked: ["fr"],
@@ -134,34 +133,31 @@ export const stateTests = ({ render }: SuiteContext) => {
 				open: true,
 				focus: "input",
 				shown: ["Finland", "France"],
-				...at("input", "France"), // The selected of the new options
+				...NONE, // Starts over, and not on the selected option, as there is an input
 			});
 			await update(page, { options: [] }); // Like a search without results
 			await expectState(page, { shown: [], ...NONE });
 		});
 
-		for (const { name, type, patch } of HIDES) {
-			test(`hides and shows an option from state by a ${name}, also with data-nofilter`, async ({
-				page,
-			}) => {
-				const options = (hide: boolean) =>
-					OPTIONS.map((option) =>
-						hide && option.key === "se" ? { ...option, ...patch } : option,
-					);
+		test("hides and shows an option from state by hidden on its <li>, with data-nofilter", async ({
+			page,
+		}) => {
+			const options = (hidden: boolean) =>
+				OPTIONS.map((option) =>
+					option.key === "se" ? { ...option, hidden } : option,
+				);
 
-				await render(page, {
-					...INLINE_INPUT.cfg,
-					type,
-					nofilter: true,
-					value: "zz", // In none of the options, which are left to the consumer to hide
-				});
-				await expectState(page, { value: "zz", shown: ALL });
-				await update(page, { options: options(true) });
-				await expectState(page, { shown: ["Norway", "Germany", "Poland"] });
-				await update(page, { options: options(false) });
-				await expectState(page, { shown: ALL });
+			await render(page, {
+				...INLINE_INPUT.cfg,
+				nofilter: true,
+				value: "zz", // In none of the options, which are left to the consumer to hide
 			});
-		}
+			await expectState(page, { value: "zz", shown: ALL });
+			await update(page, { options: options(true) });
+			await expectState(page, { shown: ["Norway", "Germany", "Poland"] });
+			await update(page, { options: options(false) });
+			await expectState(page, { shown: ALL });
+		});
 
 		test("filters on a value rendered from state on mount", async ({
 			page,

@@ -14,6 +14,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 
@@ -41,28 +42,30 @@ const mismatch = () => (cfg.ssr ? { "data-allow-mismatch": "" } : {});
     <u-listboxcontent v-if="contentBefore(cfg) === 'input'" :id="ids(cfg).content" v-bind="mismatch()"></u-listboxcontent>
     <input v-if="cfg.input === 'outside'" v-bind="inputAttrs(cfg)" />
     <u-listboxcontent v-if="contentBefore(cfg) === 'button'" :id="ids(cfg).content" v-bind="mismatch()"></u-listboxcontent>
-    <button v-if="cfg.button" type="button" :id="ids(cfg).button" :popovertarget="cfg.id">
+    <button v-if="cfg.button" type="button" :id="ids(cfg).button" :popovertarget="ids(cfg).popover" :aria-controls="cfg.id">
       <template v-if="cfg.placeholder === null">Choose</template>
       <u-listboxcontent v-else :id="ids(cfg).placeholder" v-bind="mismatch()">{{ cfg.placeholder }}</u-listboxcontent>
     </button>
-    <u-listbox v-bind="listboxAttrs(cfg)">
+    <div v-bind="popoverAttrs(cfg)">
       <input v-if="cfg.input === 'inside'" v-bind="inputAttrs(cfg)" />
-      <ul>
-        <template v-for="node in tree(cfg.options)" :key="node.key">
-          <li v-if="isGroup(node)">
-            <strong>{{ node.title }}</strong>
-            <ul>
-              <li v-for="option in node.options" :key="option.key">
-                <label><input v-bind="checkbox(option)" />{{ option.text }}</label>
-              </li>
-            </ul>
-          </li>
-          <li v-else>
-            <label><input v-bind="checkbox(node)" />{{ node.text }}</label>
-          </li>
-        </template>
-      </ul>
-    </u-listbox>
+      <u-listbox v-bind="listboxAttrs(cfg)">
+        <ul>
+          <template v-for="node in tree(cfg.options)" :key="node.key">
+            <li v-if="isGroup(node)">
+              <strong>{{ node.title }}</strong>
+              <ul>
+                <li v-for="option in node.options" :key="option.key">
+                  <label><input v-bind="checkbox(option)" />{{ option.text }}</label>
+                </li>
+              </ul>
+            </li>
+            <li v-else>
+              <label><input v-bind="checkbox(node)" />{{ node.text }}</label>
+            </li>
+          </template>
+        </ul>
+      </u-listbox>
+    </div>
     <input :id="ids(cfg).after" aria-label="After" />
   </form>
 </template>

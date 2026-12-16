@@ -13,6 +13,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 import { attrs, customElement } from "./harness";
@@ -55,7 +56,12 @@ export const Page = (props: { initial: HarnessConfig }) => {
 				<UListboxContent id={ids(cfg).content} />
 			</Show>
 			<Show when={cfg.button}>
-				<button type="button" id={ids(cfg).button} popovertarget={cfg.id}>
+				<button
+					type="button"
+					id={ids(cfg).button}
+					popovertarget={ids(cfg).popover}
+					aria-controls={cfg.id}
+				>
 					<Show when={cfg.placeholder !== null} fallback="Choose">
 						<UListboxContent id={ids(cfg).placeholder}>
 							{cfg.placeholder}
@@ -63,25 +69,27 @@ export const Page = (props: { initial: HarnessConfig }) => {
 					</Show>
 				</button>
 			</Show>
-			<UListbox {...attrs(listboxAttrs(cfg))}>
+			<div {...attrs(popoverAttrs(cfg))}>
 				<Show when={cfg.input === "inside"}>{input()}</Show>
-				<ul>
-					<For each={tree(cfg.options)}>
-						{(node) =>
-							isGroup(node) ? (
-								<li>
-									<strong>{node.title}</strong>
-									<ul>
-										<For each={node.options}>{(option) => item(option)}</For>
-									</ul>
-								</li>
-							) : (
-								item(node)
-							)
-						}
-					</For>
-				</ul>
-			</UListbox>
+				<UListbox {...attrs(listboxAttrs(cfg))}>
+					<ul>
+						<For each={tree(cfg.options)}>
+							{(node) =>
+								isGroup(node) ? (
+									<li>
+										<strong>{node.title}</strong>
+										<ul>
+											<For each={node.options}>{(option) => item(option)}</For>
+										</ul>
+									</li>
+								) : (
+									item(node)
+								)
+							}
+						</For>
+					</ul>
+				</UListbox>
+			</div>
 			<input id={ids(cfg).after} aria-label="After" />
 		</form>
 	);

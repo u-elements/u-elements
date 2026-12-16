@@ -18,6 +18,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 import {
@@ -37,18 +38,15 @@ function Listbox({ cfg, patch }: HarnessProps<HarnessConfig>) {
 	const before = contentBefore(cfg);
 
 	const option = (option: Option) => (
-		<li key={option.key}>
+		<li key={option.key} hidden={option.hidden}>
 			{cfg.type === "link" ? (
-				<a href={`#${option.key}`} hidden={option.hidden}>
-					{option.text}
-				</a>
+				<a href={`#${option.key}`}>{option.text}</a>
 			) : (
-				<label hidden={option.hidden}>
+				<label>
 					<input
 						type={cfg.type}
 						name={cfg.id}
 						value={option.key}
-						disabled={option.disabled}
 						{...(cfg.controlled
 							? { checked: isChecked(cfg, option) }
 							: { defaultChecked: isChecked(cfg, option) })}
@@ -84,7 +82,12 @@ function Listbox({ cfg, patch }: HarnessProps<HarnessConfig>) {
 			{cfg.input === "outside" && input}
 			{before === "button" && <UListboxContent id={id.content} />}
 			{cfg.button && (
-				<button type="button" id={id.button} popoverTarget={cfg.id}>
+				<button
+					type="button"
+					id={id.button}
+					popoverTarget={ids(cfg).popover}
+					aria-controls={cfg.id}
+				>
 					{cfg.placeholder === null ? (
 						"Choose"
 					) : (
@@ -94,26 +97,28 @@ function Listbox({ cfg, patch }: HarnessProps<HarnessConfig>) {
 					)}
 				</button>
 			)}
-			<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
+			<div {...popoverAttrs(cfg)}>
 				{cfg.input === "inside" && input}
-				<ul>
-					{tree(cfg.options).map((node) =>
-						isGroup(node) ? (
-							<li key={node.key}>
-								<strong>{node.title}</strong>
-								<ul>{node.options.map(option)}</ul>
-							</li>
-						) : (
-							option(node)
-						),
-					)}
-				</ul>
+				<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
+					<ul>
+						{tree(cfg.options).map((node) =>
+							isGroup(node) ? (
+								<li key={node.key}>
+									<strong>{node.title}</strong>
+									<ul>{node.options.map(option)}</ul>
+								</li>
+							) : (
+								option(node)
+							),
+						)}
+					</ul>
+				</UListbox>
 				{cfg.reset && (
 					<button type="reset" id={id.reset}>
 						Reset
 					</button>
 				)}
-			</UListbox>
+			</div>
 			<input id={id.after} aria-label="After" />
 			<button type="submit">Send</button>
 		</form>

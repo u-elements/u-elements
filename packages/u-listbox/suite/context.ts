@@ -17,8 +17,9 @@ export const { render: renderHarness, update } =
 	harnessHelpers<HarnessConfig>();
 
 // Selectors of the parts of the default instance, see the markup in ../u-listbox.harness.ts
-export const LISTBOX = "#list";
-export const LIST = "#list > ul";
+export const LISTBOX = "#list"; // Also the list, as the <u-listbox> is the listbox
+export const LIST = LISTBOX;
+export const POPOVER = "#list-popover"; // The <div> around, which has popover
 export const INPUT = "#list-input";
 export const BUTTON = "#list-button";
 export const RESET = "#list-reset";
@@ -41,10 +42,10 @@ export const createContext = (defaults: HarnessPatch): SuiteContext => ({
 });
 
 export type State = {
-	open: boolean | "syncing"; // Always true without popover. "syncing" until aria-expanded on the controls agrees, as the component follows the popover in its toggle event. The input is also collapsed while the list is hidden
+	open: boolean | "syncing"; // Always true without popover. "syncing" until aria-expanded on the controls agrees, as the component follows the popover in its toggle event. An input outside the popover is also collapsed while the listbox is hidden, while the input inside it is always expanded
 	focus: string; // "input", "button", "list", "reset", "after", "option:<text>" or "body"
 	active: string[]; // Text of every option with data-activedescendant
-	pointers: string[]; // "<focus name>><text>" of every element with aria-activedescendant in the document
+	pointers: string[]; // Text of what <u-listbox> and every control point to by aria-activedescendant, once while they all agree. Otherwise "<name>><text>" of each, with "none" for one pointing to nothing, so a mismatch shows
 	checked: string[]; // Value of every checked checkbox or radio
 	selected: string[]; // Text of every option with aria-selected="true"
 	shown: string[]; // Text of every option that is not hidden by its <li> or anything around it
@@ -54,6 +55,7 @@ export type State = {
 export const state = (page: Page, id = "list") =>
 	page.evaluate((id): State => {
 		const listbox = document.getElementById(id) as HTMLElement;
+		const popover = listbox.closest("[popover]"); // The <div> around in the harness, or the <u-listbox> itself
 		const input = document.getElementById(`${id}-input`) as HTMLInputElement;
 		const text = (el?: Element | null) => el?.textContent?.trim() ?? "MISSING";
 		const all = (selector: string, root: ParentNode = listbox) =>
@@ -65,16 +67,38 @@ export const state = (page: Page, id = "list") =>
 			if (role === "listbox") return "list";
 			return el.id.replace(`${id}-`, "") || el.nodeName.toLowerCase();
 		};
-		const open = listbox.hasAttribute("popover")
-			? listbox.matches(":popover-open")
-			: true;
-		const button = all(`[popovertarget="${id}"][aria-expanded]`, document);
+		const open = popover ? popover.matches(":popover-open") : true;
+		const target = (el: Element) => {
+			const ref = el.getAttribute("aria-activedescendant");
+			return ref === null ? null : document.getElementById(ref);
+		};
+		const pointers = () => {
+			const sources = [listbox, ...all(`[aria-controls="${id}"]`, document)];
+			const strays = all("[aria-activedescendant]", document).filter(
+				(el) => !sources.includes(el) && listbox.contains(target(el)), // i.e. a removed control still pointing to an option
+			);
+			const texts = sources.map((el) =>
+				el.hasAttribute("aria-activedescendant") ? text(target(el)) : null,
+			);
+			if (!strays.length && texts.every((t) => t === texts[0]))
+				return texts[0] === null ? [] : [texts[0]];
+			return [...sources, ...strays].map(
+				(el, i) =>
+					`${name(el)}>${texts[i] ?? (i < sources.length ? "none" : text(target(el)))}`,
+			);
+		};
+		const button = all(
+			`button[aria-controls="${id}"][aria-expanded]`,
+			document,
+		);
 		const inputs = all(`#${id}-input[aria-expanded]`, document);
-		const hits = !listbox.querySelector("ul")?.hidden;
+		const hits = !listbox.hidden;
 		const synced = [
 			...button.map((el) => el.getAttribute("aria-expanded") === `${open}`),
 			...inputs.map(
-				(el) => el.getAttribute("aria-expanded") === `${open && hits}`,
+				(el) =>
+					el.getAttribute("aria-expanded") ===
+					`${!!popover?.contains(el) || (open && hits)}`, // Always expanded inside the popover
 			),
 		].every(Boolean);
 
@@ -82,10 +106,7 @@ export const state = (page: Page, id = "list") =>
 			open: synced ? open : "syncing",
 			focus: name(document.activeElement),
 			active: all("[data-activedescendant]").map(text),
-			pointers: all("[aria-activedescendant]", document).map(
-				(el) =>
-					`${name(el)}>${text(document.getElementById(el.getAttribute("aria-activedescendant") || ""))}`,
-			),
+			pointers: pointers(),
 			checked: all("li input:checked").map(
 				(el) => (el as HTMLInputElement).value,
 			),
@@ -111,10 +132,10 @@ export const expectState = (
 		})
 		.toEqual(expected);
 
-// The active option, and the owner as the only element pointing to it
-export const at = (owner: Owner, text: string) => ({
+// The active option, with <u-listbox> and every control pointing to it
+export const at = (text: string) => ({
 	active: [text],
-	pointers: [`${owner}>${text}`],
+	pointers: [text],
 });
 export const NONE = { active: [], pointers: [] }; // No active option
 

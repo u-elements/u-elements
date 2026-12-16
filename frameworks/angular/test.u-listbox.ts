@@ -20,6 +20,7 @@ import {
 	isGroup,
 	labelFor,
 	listboxAttrs,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 import { AttrsDirective, bootstrapHarness, HarnessComponent } from "./harness";
@@ -46,7 +47,7 @@ import { AttrsDirective, bootstrapHarness, HarnessComponent } from "./harness";
 						<u-listboxcontent [id]="ids(cfg).content"></u-listboxcontent>
 					}
 					@if (cfg.button) {
-						<button type="button" [id]="ids(cfg).button" [attr.popovertarget]="cfg.id">
+						<button type="button" [id]="ids(cfg).button" [attr.popovertarget]="ids(cfg).popover" [attr.aria-controls]="cfg.id">
 							@if (cfg.placeholder === null) {
 								Choose
 							} @else {
@@ -54,30 +55,32 @@ import { AttrsDirective, bootstrapHarness, HarnessComponent } from "./harness";
 							}
 						</button>
 					}
-					<u-listbox [attrs]="listboxAttrs(cfg)">
+					<div [attrs]="popoverAttrs(cfg)">
 						@if (cfg.input === 'inside') {
 							<ng-container *ngTemplateOutlet="filter; context: { $implicit: cfg, index: i }" />
 						}
-						<ul>
-							@for (node of tree(cfg.options); track node.key) {
-								@if (isGroup(node)) {
-									<li>
-										<strong>{{ node.title }}</strong>
-										<ul>
-											@for (option of node.options; track option.key) {
-												<ng-container *ngTemplateOutlet="item; context: { $implicit: option, cfg, index: i }" />
-											}
-										</ul>
-									</li>
-								} @else {
-									<ng-container *ngTemplateOutlet="item; context: { $implicit: node, cfg, index: i }" />
+						<u-listbox [attrs]="listboxAttrs(cfg)">
+							<ul>
+								@for (node of tree(cfg.options); track node.key) {
+									@if (isGroup(node)) {
+										<li>
+											<strong>{{ node.title }}</strong>
+											<ul>
+												@for (option of node.options; track option.key) {
+													<ng-container *ngTemplateOutlet="item; context: { $implicit: option, cfg, index: i }" />
+												}
+											</ul>
+										</li>
+									} @else {
+										<ng-container *ngTemplateOutlet="item; context: { $implicit: node, cfg, index: i }" />
+									}
 								}
-							}
-						</ul>
+							</ul>
+						</u-listbox>
 						@if (cfg.reset) {
 							<button type="reset" [id]="ids(cfg).reset">Reset</button>
 						}
-					</u-listbox>
+					</div>
 					<input [id]="ids(cfg).after" aria-label="After" />
 					<button type="submit">Send</button>
 				</form>
@@ -85,15 +88,14 @@ import { AttrsDirective, bootstrapHarness, HarnessComponent } from "./harness";
 		}
 
 		<ng-template #item let-option let-cfg="cfg" let-i="index">
-			<li>
+			<li [hidden]="!!option.hidden">
 				@if (cfg.type === 'link') {
-					<a [attr.href]="'#' + option.key" [hidden]="!!option.hidden">{{ option.text }}</a>
+					<a [attr.href]="'#' + option.key">{{ option.text }}</a>
 				} @else {
-					<label [hidden]="!!option.hidden"><input
+					<label><input
 						[type]="cfg.type"
 						[name]="cfg.id"
 						[value]="option.key"
-						[disabled]="!!option.disabled"
 						[checked]="isChecked(cfg, option)"
 						(change)="onChange($event, cfg, i)"
 						(click)="handleClick($event, cfg)"
@@ -118,6 +120,7 @@ class App extends HarnessComponent<HarnessConfig> {
 	isChecked = isChecked;
 	isGroup = isGroup;
 	labelFor = labelFor;
+	popoverAttrs = popoverAttrs;
 	listboxAttrs = listboxAttrs;
 	tree = tree;
 

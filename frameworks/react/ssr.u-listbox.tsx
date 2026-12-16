@@ -14,6 +14,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 import { type CustomElementProps, customElement } from "./harness";
@@ -69,27 +70,35 @@ export function Page({ initial }: { initial: HarnessConfig }) {
 			{cfg.input === "outside" && input}
 			{before === "button" && content(id.content)}
 			{cfg.button && (
-				<button type="button" id={id.button} popoverTarget={cfg.id} {...ssr}>
+				<button
+					type="button"
+					id={id.button}
+					popoverTarget={ids(cfg).popover}
+					aria-controls={cfg.id}
+					{...ssr}
+				>
 					{cfg.placeholder === null
 						? "Choose"
 						: content(id.placeholder, cfg.placeholder)}
 				</button>
 			)}
-			<UListbox {...(listboxAttrs(cfg) as CustomElementProps)} {...ssr}>
+			<div {...popoverAttrs(cfg)}>
 				{cfg.input === "inside" && input}
-				<ul {...ssr}>
-					{tree(cfg.options).map((node) =>
-						isGroup(node) ? (
-							<li key={node.key} {...ssr}>
-								<strong {...ssr}>{node.title}</strong>
-								<ul {...ssr}>{node.options.map(option)}</ul>
-							</li>
-						) : (
-							option(node)
-						),
-					)}
-				</ul>
-			</UListbox>
+				<UListbox {...(listboxAttrs(cfg) as CustomElementProps)} {...ssr}>
+					<ul {...ssr}>
+						{tree(cfg.options).map((node) =>
+							isGroup(node) ? (
+								<li key={node.key} {...ssr}>
+									<strong {...ssr}>{node.title}</strong>
+									<ul {...ssr}>{node.options.map(option)}</ul>
+								</li>
+							) : (
+								option(node)
+							),
+						)}
+					</ul>
+				</UListbox>
+			</div>
 			<input id={id.after} aria-label="After" />
 		</form>
 	);

@@ -19,6 +19,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 import {
@@ -41,21 +42,16 @@ const Item = (props: ItemProps) => {
 		props.cfg.options.find((option) => option.key === props.name) as Option;
 
 	return (
-		<li>
+		<li hidden={option().hidden}>
 			<Show
 				when={props.cfg.type !== "link"}
-				fallback={
-					<a href={`#${props.name}`} hidden={option().hidden}>
-						{option().text}
-					</a>
-				}
+				fallback={<a href={`#${props.name}`}>{option().text}</a>}
 			>
-				<label hidden={option().hidden}>
+				<label>
 					<input
 						type={props.cfg.type}
 						name={props.cfg.id}
 						value={props.name}
-						disabled={option().disabled}
 						checked={isChecked(props.cfg, option())}
 						onChange={(event) =>
 							handleChange(event, props.cfg, (checked) =>
@@ -126,7 +122,8 @@ function Listbox(props: HarnessProps<HarnessConfig>) {
 					<button
 						type="button"
 						id={ids(props.cfg).button}
-						popovertarget={props.cfg.id}
+						popovertarget={ids(props.cfg).popover}
+						aria-controls={props.cfg.id}
 					>
 						<Show when={props.cfg.placeholder !== null} fallback="Choose">
 							<UListboxContent id={ids(props.cfg).placeholder}>
@@ -135,27 +132,29 @@ function Listbox(props: HarnessProps<HarnessConfig>) {
 						</Show>
 					</button>
 				</Show>
-				<UListbox {...attrs(listboxAttrs(props.cfg))}>
+				<div {...attrs(popoverAttrs(props.cfg))}>
 					<Show when={props.cfg.input === "inside"}>
 						<Input cfg={props.cfg} patch={props.patch} />
 					</Show>
-					<ul>
-						<For each={keys(tree(props.cfg.options))}>
-							{(key) =>
-								key.startsWith("group-") ? ( // A key never changes kind, so the branch needs no tracking
-									<Items cfg={props.cfg} patch={props.patch} name={key} />
-								) : (
-									<Item cfg={props.cfg} patch={props.patch} name={key} />
-								)
-							}
-						</For>
-					</ul>
+					<UListbox {...attrs(listboxAttrs(props.cfg))}>
+						<ul>
+							<For each={keys(tree(props.cfg.options))}>
+								{(key) =>
+									key.startsWith("group-") ? ( // A key never changes kind, so the branch needs no tracking
+										<Items cfg={props.cfg} patch={props.patch} name={key} />
+									) : (
+										<Item cfg={props.cfg} patch={props.patch} name={key} />
+									)
+								}
+							</For>
+						</ul>
+					</UListbox>
 					<Show when={props.cfg.reset}>
 						<button type="reset" id={ids(props.cfg).reset}>
 							Reset
 						</button>
 					</Show>
-				</UListbox>
+				</div>
 				<input id={ids(props.cfg).after} aria-label="After" />
 				<button type="submit">Send</button>
 			</form>

@@ -13,6 +13,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 
@@ -43,7 +44,7 @@ const cfg = $state(initial); // Only the initial state, as the page owns it from
 	{#if cfg.input === "outside"}{@render filter()}{/if}
 	{#if contentBefore(cfg) === "button"}<u-listboxcontent id={ids(cfg).content}></u-listboxcontent>{/if}
 	{#if cfg.button}
-		<button type="button" id={ids(cfg).button} popovertarget={cfg.id}>
+		<button type="button" id={ids(cfg).button} popovertarget={ids(cfg).popover} aria-controls={cfg.id}>
 			{#if cfg.placeholder === null}
 				Choose
 			{:else if cfg.ssr}
@@ -54,24 +55,26 @@ const cfg = $state(initial); // Only the initial state, as the page owns it from
 			{/if}
 		</button>
 	{/if}
-	<u-listbox {...listboxAttrs(cfg)}>
+	<div {...popoverAttrs(cfg)}>
 		{#if cfg.input === "inside"}{@render filter()}{/if}
-		<ul>
-			{#each tree(cfg.options) as node (node.key)}
-				{#if isGroup(node)}
-					<li>
-						<strong>{node.title}</strong>
-						<ul>
-							{#each node.options as option (option.key)}
-								{@render item(option)}
-							{/each}
-						</ul>
-					</li>
-				{:else}
-					{@render item(node)}
-				{/if}
-			{/each}
-		</ul>
-	</u-listbox>
+		<u-listbox {...listboxAttrs(cfg)}>
+			<ul>
+				{#each tree(cfg.options) as node (node.key)}
+					{#if isGroup(node)}
+						<li>
+							<strong>{node.title}</strong>
+							<ul>
+								{#each node.options as option (option.key)}
+									{@render item(option)}
+								{/each}
+							</ul>
+						</li>
+					{:else}
+						{@render item(node)}
+					{/if}
+				{/each}
+			</ul>
+		</u-listbox>
+	</div>
 	<input id={ids(cfg).after} aria-label="After" />
 </form>

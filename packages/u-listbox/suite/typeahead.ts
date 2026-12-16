@@ -21,29 +21,29 @@ export const typeaheadTests = ({ render }: SuiteContext) => {
 			await render(page, { ...INLINE.cfg, options: PLACES });
 			const pause = await fixTime(page);
 			await enter(page, INLINE);
-			await expectState(page, at("list", "Norway"));
+			await expectState(page, at("Norway"));
 
 			await page.keyboard.press("s");
-			await expectState(page, { focus: "list", ...at("list", "Sweden") });
+			await expectState(page, { focus: "list", ...at("Sweden") });
 			await page.keyboard.press("s"); // The same character again steps to the next
-			await expectState(page, at("list", "Switzerland"));
+			await expectState(page, at("Switzerland"));
 			await page.keyboard.type("ss");
-			await expectState(page, at("list", "Sweden")); // Past Spain, and around
+			await expectState(page, at("Sweden")); // Past Spain, and around
 
 			await pause();
 			await page.keyboard.type("sp"); // Characters add up
-			await expectState(page, at("list", "Spain"));
+			await expectState(page, at("Spain"));
 			await pause();
 			await page.keyboard.type("sw");
-			await expectState(page, at("list", "Sweden"));
+			await expectState(page, at("Sweden"));
 			await pause();
 			await page.keyboard.type("swi");
-			await expectState(page, at("list", "Switzerland"));
+			await expectState(page, at("Switzerland"));
 
 			await pause();
 			await page.keyboard.press("x"); // No match
 			await settled(page);
-			await expectState(page, { focus: "list", ...at("list", "Switzerland") });
+			await expectState(page, { focus: "list", ...at("Switzerland") });
 		});
 
 		test("takes Space as text while typing, and as a pick after a pause", async ({
@@ -55,12 +55,12 @@ export const typeaheadTests = ({ render }: SuiteContext) => {
 			await enter(page, INLINE);
 
 			await page.keyboard.type("new z");
-			await expectState(page, { checked: [], ...at("list", "New Zealand") });
+			await expectState(page, { checked: [], ...at("New Zealand") });
 			await pause();
 			await page.keyboard.press("Space");
 			await expectState(page, {
 				checked: ["New Zealand"],
-				...at("list", "New Zealand"),
+				...at("New Zealand"),
 			});
 			expect(await page.evaluate(() => window.scrollY)).toBe(0);
 			expect(await logged(page, "submit")).toEqual([]);
@@ -74,23 +74,23 @@ export const typeaheadTests = ({ render }: SuiteContext) => {
 			await enter(page, INLINE);
 
 			await page.keyboard.press("Shift+G");
-			await expectState(page, at("list", "Germany"));
+			await expectState(page, at("Germany"));
 			await pause();
 			await page.keyboard.press("ArrowDown"); // Arrows continue from the match
-			await expectState(page, at("list", "New York"));
+			await expectState(page, at("New York"));
 			await page.keyboard.press("n"); // Steps to the next starting with n
-			await expectState(page, at("list", "New Zealand"));
+			await expectState(page, at("New Zealand"));
 
 			await pause();
 			await focusOption(page, "Norway");
 			await page.keyboard.press("g");
-			await expectState(page, { focus: "list", ...at("list", "Germany") });
+			await expectState(page, { focus: "list", ...at("Germany") });
 
 			await pause();
 			await page.keyboard.press("Control+s");
 			await page.keyboard.press("Alt+s");
 			await settled(page);
-			await expectState(page, at("list", "Germany"));
+			await expectState(page, at("Germany"));
 		});
 
 		test("opens a closed popover on the match, from its button", async ({
@@ -110,17 +110,17 @@ export const typeaheadTests = ({ render }: SuiteContext) => {
 			await expectState(page, {
 				...open,
 				checked: ["Germany"],
-				...at("button", "Sweden"), // Not the selected option
+				...at("Sweden"), // Not the selected option
 			});
 			await page.keyboard.press("p"); // Adds up with what opened it
-			await expectState(page, { ...open, ...at("button", "Spain") });
+			await expectState(page, { ...open, ...at("Spain") });
 
 			await pause();
 			await page.keyboard.type("new y"); // Space is text, so it neither picks nor closes
 			await expectState(page, {
 				...open,
 				checked: ["Germany"],
-				...at("button", "New York"),
+				...at("New York"),
 			});
 			await pause();
 			await page.keyboard.press("Enter");
@@ -133,7 +133,7 @@ export const typeaheadTests = ({ render }: SuiteContext) => {
 
 			await pause();
 			await page.keyboard.type("zz"); // No match, so it opens on the selected option
-			await expectState(page, { ...open, ...at("button", "New York") });
+			await expectState(page, { ...open, ...at("New York") });
 			await pause();
 			await page.keyboard.type("sw");
 			await page.keyboard.press("Space"); // Still text
@@ -141,7 +141,7 @@ export const typeaheadTests = ({ render }: SuiteContext) => {
 			await expectState(page, {
 				...open,
 				checked: ["New York"],
-				...at("button", "Sweden"),
+				...at("Sweden"),
 			});
 			await pause();
 			await page.keyboard.press("Space"); // Picks, and a radio closes
@@ -158,14 +158,10 @@ export const typeaheadTests = ({ render }: SuiteContext) => {
 				open: true,
 				focus: "input",
 				value: "s",
-				...at("input", "Sweden"),
+				...NONE, // Typing has no active option, as there is an input
 			});
 			await page.keyboard.press("p");
-			await expectState(page, {
-				value: "sp",
-				shown: ["Spain"],
-				...at("input", "Spain"),
-			});
+			await expectState(page, { value: "sp", shown: ["Spain"], ...NONE });
 		});
 	});
 };

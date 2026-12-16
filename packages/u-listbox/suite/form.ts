@@ -36,6 +36,7 @@ export const formTests = ({ render }: SuiteContext) => {
 			await render(page, { ...INLINE_INPUT.cfg, reset: true });
 			await enter(page, INLINE_INPUT);
 			await page.keyboard.press("s");
+			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("Enter");
 			await expectState(page, {
 				value: "s",

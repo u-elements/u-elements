@@ -20,6 +20,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 import {
@@ -59,18 +60,15 @@ const Listbox = component$(({ cfg }: HarnessProps<HarnessConfig>) => {
 	const before = contentBefore(cfg);
 
 	const option = (option: Option) => (
-		<li key={option.key}>
+		<li key={option.key} hidden={option.hidden}>
 			{cfg.type === "link" ? (
-				<a href={`#${option.key}`} hidden={option.hidden}>
-					{option.text}
-				</a>
+				<a href={`#${option.key}`}>{option.text}</a>
 			) : (
-				<label hidden={option.hidden}>
+				<label>
 					<input
 						type={cfg.type}
 						name={cfg.id}
 						value={option.key}
-						disabled={option.disabled}
 						checked={isChecked(cfg, option)}
 						onChange$={onChange}
 						onClick$={onClick}
@@ -96,7 +94,12 @@ const Listbox = component$(({ cfg }: HarnessProps<HarnessConfig>) => {
 			{cfg.input === "outside" && input()}
 			{before === "button" && <UListboxContent id={id.content} />}
 			{cfg.button && (
-				<button type="button" id={id.button} popovertarget={cfg.id}>
+				<button
+					type="button"
+					id={id.button}
+					popovertarget={ids(cfg).popover}
+					aria-controls={cfg.id}
+				>
 					{cfg.placeholder === null ? (
 						"Choose"
 					) : (
@@ -106,29 +109,31 @@ const Listbox = component$(({ cfg }: HarnessProps<HarnessConfig>) => {
 					)}
 				</button>
 			)}
-			<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
+			<div {...popoverAttrs(cfg)}>
 				{cfg.input === "inside" && input()}
-				<ul>
-					{/* Keyed fragment, as an array child going from or to empty makes Qwik re-create the following siblings */}
-					<Fragment key="options">
-						{tree(cfg.options).map((node) =>
-							isGroup(node) ? (
-								<li key={node.key}>
-									<strong>{node.title}</strong>
-									<ul>{node.options.map(option)}</ul>
-								</li>
-							) : (
-								option(node)
-							),
-						)}
-					</Fragment>
-				</ul>
+				<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
+					<ul>
+						{/* Keyed fragment, as an array child going from or to empty makes Qwik re-create the following siblings */}
+						<Fragment key="options">
+							{tree(cfg.options).map((node) =>
+								isGroup(node) ? (
+									<li key={node.key}>
+										<strong>{node.title}</strong>
+										<ul>{node.options.map(option)}</ul>
+									</li>
+								) : (
+									option(node)
+								),
+							)}
+						</Fragment>
+					</ul>
+				</UListbox>
 				{cfg.reset && (
 					<button type="reset" id={id.reset}>
 						Reset
 					</button>
 				)}
-			</UListbox>
+			</div>
 			<input id={id.after} aria-label="After" />
 			<button type="submit">Send</button>
 		</form>

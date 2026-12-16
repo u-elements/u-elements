@@ -38,17 +38,17 @@ export const pickTests = ({ render }: SuiteContext) => {
 					focus: owner, // A press on an option does not take focus
 					checked: ["se", "pl"],
 					selected: ["Sweden", "Poland"],
-					...at(owner, "Poland"),
+					...at("Poland"),
 				});
 				await option(page, "Sweden").click();
 				await expectState(page, {
 					open: true,
 					checked: ["pl"],
 					selected: ["Poland"],
-					...at(owner, "Sweden"),
+					...at("Sweden"),
 				});
 				await page.keyboard.press("ArrowDown");
-				await expectState(page, { focus: owner, ...at(owner, "Germany") });
+				await expectState(page, { focus: owner, ...at("Germany") });
 				await settled(page);
 				expect(await logged(page, "change")).toEqual(["se", "pl", "se"]);
 			});
@@ -58,13 +58,16 @@ export const pickTests = ({ render }: SuiteContext) => {
 			page,
 		}) => {
 			const setup = POPOVER_INPUT;
-			const { owner, cfg } = setup;
+			const { cfg } = setup;
 			await render(page, { ...cfg, type: "radio", checked: ["se"] });
 			await resetLog(page, "change");
 			await enter(page, setup);
-			await expectState(page, at(owner, "Sweden"));
+			await expectState(page, NONE); // Not the selected option, as there is an input
 
 			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("ArrowDown");
+			await expectState(page, at("Germany"));
 			await page.keyboard.press("Enter");
 			await expectState(page, {
 				open: false,
@@ -75,7 +78,7 @@ export const pickTests = ({ render }: SuiteContext) => {
 			});
 
 			await enter(page, setup);
-			await expectState(page, at(owner, "Germany")); // Starts over on what is now selected
+			await expectState(page, NONE);
 			await option(page, "Poland").click();
 			await expectState(page, {
 				open: false,
@@ -93,6 +96,7 @@ export const pickTests = ({ render }: SuiteContext) => {
 		}) => {
 			await render(page, { ...OUTSIDE_INPUT.cfg, type: "radio" });
 			await enter(page, OUTSIDE_INPUT);
+			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("Enter");
 			await expectState(page, {
@@ -114,7 +118,7 @@ export const pickTests = ({ render }: SuiteContext) => {
 				focus: "list",
 				checked: ["pl"],
 				selected: ["Poland"],
-				...at("list", "Poland"),
+				...at("Poland"),
 			});
 		});
 
@@ -146,17 +150,18 @@ export const pickTests = ({ render }: SuiteContext) => {
 			await render(page, { ...INLINE_INPUT.cfg, type: "link" });
 			const hash = () => page.evaluate(() => location.hash);
 			await enter(page, INLINE_INPUT);
-			await expectState(page, at("input", "Norway"));
+			await expectState(page, NONE);
 
+			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("Enter");
 			await expect.poll(hash).toBe("#se");
 			await option(page, "Poland").click();
 			await expect.poll(hash).toBe("#pl");
-			await expectState(page, { focus: "input", ...at("input", "Poland") }); // Continues from the clicked link, as it stays on the page
+			await expectState(page, { focus: "input", ...at("Poland") }); // Continues from the clicked link, as it stays on the page
 
 			await focusOption(page, "Germany"); // Like a screen reader can
-			await expectState(page, at("input", "Germany"));
+			await expectState(page, at("Germany"));
 			await page.keyboard.press("Enter");
 			await expect.poll(hash).toBe("#de");
 			await expect(page.locator(`${LIST} [aria-selected="true"]`)).toHaveCount(
@@ -172,6 +177,7 @@ export const pickTests = ({ render }: SuiteContext) => {
 			const hash = () => page.evaluate(() => location.hash);
 
 			await enter(page, setup);
+			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("Enter");
 			await expect.poll(hash).toBe("#se");

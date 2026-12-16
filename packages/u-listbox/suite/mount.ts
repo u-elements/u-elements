@@ -32,7 +32,7 @@ export const mountTests = ({ render }: SuiteContext) => {
 			await render(page, POPOVER_INPUT.cfg);
 			await enter(page, POPOVER_INPUT);
 			await page.keyboard.press("ArrowDown");
-			await expectState(page, at("input", "Sweden"));
+			await expectState(page, at("Norway"));
 
 			await update(page, { mounted: false });
 			await expect(page.locator(LISTBOX)).toHaveCount(0);
@@ -41,11 +41,12 @@ export const mountTests = ({ render }: SuiteContext) => {
 			await expectState(page, { open: false, shown: ALL, ...NONE });
 			await enter(page, POPOVER_INPUT);
 			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("Enter");
 			await expectState(page, {
 				open: true,
 				checked: ["se"],
-				...at("input", "Sweden"),
+				...at("Sweden"),
 			});
 			await settled(page);
 			expect(errors).toEqual([]);
@@ -59,33 +60,30 @@ export const mountTests = ({ render }: SuiteContext) => {
 			const input = page.locator(INPUT);
 
 			await enter(page, INLINE);
-			await expectState(page, at("list", "Norway"));
+			await expectState(page, at("Norway"));
 			await expect(list).toHaveAttribute("tabindex", "0");
 			await leave(page);
 
 			await update(page, { input: "inside" });
+			await input.focus(); // A control outside tells nothing when it is rendered, so it is set up when it gets focus
 			await expect(list).toHaveAttribute("tabindex", "-1"); // The input is now the tab stop
-			await input.focus();
-			await expectState(page, { focus: "input", ...at("input", "Norway") });
+			await expectState(page, { focus: "input", ...NONE }); // The input is the owner, so none until an arrow
 			await expect(input).toHaveAttribute("role", "combobox");
-			await expect(input).toHaveAttribute(
-				"aria-controls",
-				(await list.getAttribute("id")) || "missing",
-			);
+			await expect(input).toHaveAttribute("aria-controls", "list"); // The consumer's
 			await page.keyboard.press("o");
-			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("ArrowUp");
 			await expectState(page, {
 				shown: ["Norway", "Poland"],
-				...at("input", "Poland"),
+				...at("Poland"),
 			});
 
 			await leave(page);
 			await expectState(page, NONE);
 			await update(page, { input: null, value: "" });
-			await expectState(page, { shown: ALL, ...NONE }); // Nothing left to filter on
+			await list.focus(); // Followed when focus enters, as removing a control outside tells nothing either
+			await expectState(page, { shown: ALL }); // Nothing left to filter on
 			await expect(list).toHaveAttribute("tabindex", "0");
-			await list.focus();
-			await expectState(page, { focus: "list", ...at("list", "Norway") });
+			await expectState(page, { focus: "list", ...at("Norway") });
 		});
 
 		test("connects an input the consumer creates again", async ({ page }) => {
@@ -104,10 +102,10 @@ export const mountTests = ({ render }: SuiteContext) => {
 			await expectState(page, { value: "o", shown: ["Norway", "Poland"] });
 			await input.focus();
 			await expect(input).toHaveAttribute("role", "combobox");
-			await page.keyboard.press("ArrowDown");
-			await expectState(page, { focus: "input", ...at("input", "Poland") });
+			await page.keyboard.press("ArrowUp");
+			await expectState(page, { focus: "input", ...at("Poland") });
 			await page.keyboard.press("r");
-			await expectState(page, { shown: ["Norway"], ...at("input", "Norway") });
+			await expectState(page, { shown: ["Norway"], ...NONE });
 		});
 
 		test("sets up a button rendered later", async ({ page }) => {
@@ -120,7 +118,7 @@ export const mountTests = ({ render }: SuiteContext) => {
 			await expectState(page, {
 				open: true,
 				focus: "button",
-				...at("button", "Norway"),
+				...at("Norway"),
 			});
 			await expect(button).toHaveAttribute("role", "combobox");
 			await expect(button).toHaveAttribute("aria-expanded", "true");
@@ -138,10 +136,10 @@ export const mountTests = ({ render }: SuiteContext) => {
 
 			await update(page, { popover: false, button: false });
 			await expect(page.locator(LISTBOX)).toBeVisible();
+			await page.locator(LIST).focus(); // The popover around changing tells nothing, so followed when focus enters
 			await expect(page.locator(LIST)).toHaveAttribute("tabindex", "0"); // A tab stop again
-			await page.locator(LIST).focus();
 			await page.keyboard.press("ArrowDown");
-			await expectState(page, { focus: "list", ...at("list", "Sweden") });
+			await expectState(page, { focus: "list", ...at("Sweden") });
 			expect(errors).toEqual([]);
 		});
 
@@ -156,11 +154,12 @@ export const mountTests = ({ render }: SuiteContext) => {
 			await enter(page, INLINE);
 			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("Enter");
-			await expectState(page, { checked: ["se"], ...at("list", "Sweden") });
+			await expectState(page, { checked: ["se"], ...at("Sweden") });
 			await expect(active("other")).toHaveCount(0);
 
 			await page.locator("#other-input").focus();
 			await page.keyboard.press("o");
+			await page.keyboard.press("ArrowDown");
 			await expect(active("other")).toHaveText("Norway");
 			await expectState(page, { shown: ALL, checked: ["se"], active: [] }); // Neither filtered nor active
 			await expectState(

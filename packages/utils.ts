@@ -22,9 +22,11 @@ export const SUPPORTS_CONSTRUCTED_CSS =
 	IS_BROWSER && window.CSSStyleSheet && document.adoptedStyleSheets;
 
 // Constants for better compression and control
+export const FOCUS = { focusVisible: true };
+export const DISPLAY_BLOCK = `:host(:not([hidden],[popover])) { display: block }`;
 export const EVENT_ONCE = { once: true, capture: true, passive: true };
-export const DISPLAY_BLOCK = ":host(:not([hidden])) { display: block }";
 export const FOCUS_OUTLINE = `outline: 1px dotted; outline: 5px auto Highlight; outline: 5px auto -webkit-focus-ring-color`; // Outline styles in order: fallback, Mozilla, WebKit
+export const LINE_BREAKS = /\s*[\r\n]\s*/g; // A line break and the spaces around it, as an element written over several lines in the markup reads as one space. Spaces on the same line are kept
 export const SAFE_LABELLEDBY = `${IS_ANDROID ? "data" : "aria"}-labelledby`; // Android <=13 incorrectly reads labelledby instead of content
 export const SAFE_MULTISELECTABLE = `${IS_ANDROID ? "data" : "aria"}-multiselectable`; // Android TalkBack does not fully support aria-multiselectable
 
@@ -115,6 +117,7 @@ export const onMutation = <T extends Node>(
 	});
 	const cleanup = Object.assign(() => observer.disconnect(), {
 		takeRecords: () => observer.takeRecords(), // Expose takeRecords - useful if mutating a attribute that is observed
+		observe: (node: Node) => observer.observe(node, options), // Also observe another node with the same options, i.e. a related element outside. Observing the same node again changes nothing
 	});
 	callback(el); // Initial is run instantly to make test markup predictable
 	observer.observe(el, options); // Observe after initial callback to avoid additional triggering
@@ -334,11 +337,12 @@ export const declarativeShadowRoot = (style: string, slot = "<slot></slot>") =>
 
 /**
  * getText
- * @description Get text content of a node, trimmed and with fallback to empty string
+ * @description Get text content of a node, trimmed, with each line break and the spaces around it as one space, and with fallback to empty string
  * @param {Node | null | undefined} el Element to get text from
  * @return {string} Trimmed text content or empty string
  */
-export const getText = (el?: Node | null) => el?.textContent?.trim() || "";
+export const getText = (el?: Node | null) =>
+	el?.textContent?.replace(LINE_BREAKS, " ").trim() || "";
 
 // JSDOM does not support CSS.escape
 export const escCSS = (str = "") => window.CSS?.escape?.(str) || str;

@@ -19,6 +19,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 
@@ -68,12 +69,18 @@ export const Page = component$(({ initial }: { initial: HarnessConfig }) => {
 					<button
 						type="button"
 						id={id.button}
-						popovertarget={cfg.id}
+						popovertarget={ids(cfg).popover}
+						aria-controls={cfg.id}
 						// biome-ignore lint/security/noDangerouslySetInnerHtml: The markup the docs recommend, with the text of the harness
 						dangerouslySetInnerHTML={`<u-listboxcontent id="${id.placeholder}">${cfg.placeholder}</u-listboxcontent>`}
 					/>
 				) : (
-					<button type="button" id={id.button} popovertarget={cfg.id}>
+					<button
+						type="button"
+						id={id.button}
+						popovertarget={ids(cfg).popover}
+						aria-controls={cfg.id}
+					>
 						{cfg.placeholder === null ? (
 							"Choose"
 						) : (
@@ -83,23 +90,25 @@ export const Page = component$(({ initial }: { initial: HarnessConfig }) => {
 						)}
 					</button>
 				))}
-			<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
+			<div {...popoverAttrs(cfg)}>
 				{cfg.input === "inside" && input()}
-				<ul>
-					<Fragment key="options">
-						{tree(cfg.options).map((node) =>
-							isGroup(node) ? (
-								<li key={node.key}>
-									<strong>{node.title}</strong>
-									<ul>{node.options.map(option)}</ul>
-								</li>
-							) : (
-								option(node)
-							),
-						)}
-					</Fragment>
-				</ul>
-			</UListbox>
+				<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
+					<ul>
+						<Fragment key="options">
+							{tree(cfg.options).map((node) =>
+								isGroup(node) ? (
+									<li key={node.key}>
+										<strong>{node.title}</strong>
+										<ul>{node.options.map(option)}</ul>
+									</li>
+								) : (
+									option(node)
+								),
+							)}
+						</Fragment>
+					</ul>
+				</UListbox>
+			</div>
 			<input id={id.after} aria-label="After" />
 		</form>
 	);

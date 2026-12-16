@@ -1,33 +1,8 @@
-import {
-	afterRender,
-	ariaNotify,
-	attachStyle,
-	attr,
-	declarativeShadowRoot,
-	escCSS,
-	getFocused,
-	getRoot,
-	getText,
-	off,
-	on,
-	onMutation,
-	prop,
-	srText,
-	tag,
-	UHTMLElement,
-} from "../utils";
+// biome-ignore format: next-line
+import { afterRender, ariaNotify, attachStyle, attr, declarativeShadowRoot, escCSS, getFocused, getRoot, getText, on, onMutation, prop, srText, tag, UHTMLElement, useId } from "../utils";
 import { UHTMLListboxElement } from "./u-listbox"; // NOTE: Circular, as u-listbox.ts imports this file too. Only use it inside functions, never at the top level, and keep u-listbox.ts as the only entry, as it defines both elements once both classes exist
-import {
-	ACTIVE,
-	ACTIVEDESCENDANT,
-	EVENT_SYNC,
-	getActiveDescendant,
-	isButton,
-	isInput,
-	isTouch,
-	setActiveDescendant,
-	setFocus,
-} from "./utils";
+// biome-ignore format: next-line
+import { ACTIVE, ACTIVEDESCENDANT, CONTROLS, EVENT_KEY, isTouch } from "./utils";
 
 declare global {
 	interface HTMLElementTagNameMap {
@@ -37,15 +12,12 @@ declare global {
 
 const ARR = Array.prototype;
 const CHECKED = "li > label input:checked:not([disabled])" as "input"; // A disabled option is not selected, as it is not submitted with the form either. By attribute, as a disabled <fieldset> around does not count
-const EVENTS_SELF = "click focus blur keydown mousedown";
 const SLOT = "selected";
-const SR_ANNOUNCE = "--sr-announce"; // Set on the slots for the item becoming active to announce, as slotted items inherit from their slot, so style is never written in the light DOM
 const SR_COUNT = `content: attr(data-count) ' ' var(--sr-selected, "selected")`; // Fallbacks instead of declarations on :host, so translations can be set once on :root
 const X = 'var(--x, "\\00D7")';
 
 export const UHTMLListboxContentStyle = `
 :host(:not([hidden])) { display: inline-flex; flex-wrap: wrap; gap: .5ch }
-::slotted([role="option"])::before { content: '' / var(${SR_ANNOUNCE}) }
 :host([data-count])::before { ${SR_COUNT} }
 :host([data-count][data-bridge])::before { ${SR_COUNT} / var(--sr-found, "Navigate left to find") ' ' attr(data-count) ' ' var(--sr-selected, "selected") }
 ::slotted([role="option"]) { cursor: pointer; display: inline-block }
@@ -64,12 +36,12 @@ export const UHTMLListboxContentShadowRoot = declarativeShadowRoot(
  * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/selectedcontent)
  */
 export class UHTMLListboxContentElement extends UHTMLElement {
-	_announce?: ReturnType<typeof setTimeout>;
+	_announce?: () => void; // Restores the aria-label of the item announcing a removal
 	_button?: HTMLButtonElement | null;
 	_root?: Document | ShadowRoot;
 	_consumer: HTMLSlotElement;
 	_selected: HTMLSlotElement;
-	_unmutate?: ReturnType<typeof onMutation>;
+	_unbind?: [ReturnType<typeof onMutation>, ...(() => void)[]]; // Using underscore instead of private fields for backwards compatibility
 
 	constructor() {
 		super();
@@ -80,24 +52,24 @@ export class UHTMLListboxContentElement extends UHTMLElement {
 	connectedCallback() {
 		this._root = getRoot(this);
 		this._button = this.closest("button");
-		this._unmutate = onMutation(this, render, { childList: true }); // Renders now, before observing, and when the consumer or a framework changes the children
-		on(this._root, EVENT_SYNC, this, true);
-		on(this, EVENTS_SELF, this, true);
+		this._unbind = [
+			onMutation(this, render, { childList: true }),
+			on(this, "click focus blur keydown mousedown", this, true),
+			on(this._root, EVENT_KEY, () => {
+				// e.preventDefault();
+			}),
+		];
 		afterRender(() => this._root && render(this)); // Once more, as the trigger directly after it can be connected after it, i.e. by a framework inserting one node at a time, while its <u-listbox> is already rendered and syncs no more
 	}
 	disconnectedCallback() {
-		const active = this.querySelector(`:scope > [${ACTIVE}]`);
-		const css = `[${ACTIVEDESCENDANT}="${escCSS(active?.id)}"]`;
-		if (active?.id)
-			// The host can not be found anymore, as the element has no siblings once removed
+		const css = `[${ACTIVEDESCENDANT}="${escCSS(this.querySelector(`:scope > [${ACTIVE}]`)?.id) || ""}"]`;
+		if (!css.includes('""'))
 			for (const el of this._root?.querySelectorAll(css) || [])
-				setActiveDescendant(el, null);
-		if (active) attr(active, ACTIVE, null);
-		if (this._root) off(this._root, EVENT_SYNC, this, true);
-		off(this, EVENTS_SELF, this, true);
-		clearTimeout(this._announce);
-		this._unmutate?.();
-		this._unmutate = this._announce = this._root = this._button = undefined;
+				setActiveDescendant(el, null); // The host can not be found anymore, as the element has no siblings once removed
+		for (const el of this.children) attr(el, ACTIVE, null);
+		this._announce?.();
+		this._unbind?.map((off) => off());
+		this._unbind = this._root = this._button = undefined;
 	}
 	handleEvent(e: Event) {
 		if (e.defaultPrevented) return;
@@ -106,40 +78,20 @@ export class UHTMLListboxContentElement extends UHTMLElement {
 		if (e.type === "focus") onFocus(this, e);
 		if (e.type === "keydown") onKeyDown(this, e as KeyboardEvent);
 		if (e.type === "mousedown") onMouseDown(this, e as MouseEvent);
-		if (e.type === EVENT_SYNC && isLinked(e.target, this)) render(this); // Also what depends on the host, as a trigger can be rendered after the element
 	}
 }
 
 /**
- * The <u-listboxcontent> shows what is selected in the <u-listbox>: it is inside the <button popovertarget> of the <u-listbox>,
- * or directly before that button or the input filtering it. Here and not in utils.ts, as it checks both classes
+ * Called by <u-listbox> each time it renders, on every <u-listboxcontent> it finds by its controls. Also what depends on the host, as a trigger can be rendered after the element.
+ * Not before it is connected, i.e. when a framework inserts the <u-listbox> before the button around it, as it renders itself then
  */
-export const isLinked = (
-	listbox: unknown,
-	content: unknown,
-): content is UHTMLListboxContentElement => {
-	if (!(listbox instanceof UHTMLListboxElement)) return false;
-	if (!(content instanceof UHTMLListboxContentElement)) return false;
-	const button = content._button;
-	const trigger = button || content.nextElementSibling;
-	return isButton(listbox, trigger) || (!button && isInput(listbox, trigger));
-};
-
-/**
- * A key on the trigger directly after the element, given by <u-listbox> before it handles the key itself, once it has checked they are linked.
- * Returns true when the key is handled, so <u-listbox> leaves it alone
- */
-export const onTriggerKey = (
-	me: UHTMLListboxContentElement,
-	e: KeyboardEvent,
-) => onKey(me, e, e.target as HTMLElement);
+export const onSync = (me: UHTMLListboxContentElement) => render(me);
 
 const renderItems = (me: UHTMLListboxContentElement) => {
-	const listbox = getListbox(me);
 	const button = me._button;
 	const bridge =
 		button?.previousElementSibling instanceof UHTMLListboxContentElement;
-	const checked = listbox?.querySelectorAll(CHECKED) || [];
+	const checked = getListbox(me)?.querySelectorAll(CHECKED) || [];
 	const count = checked.length;
 	const show = !button || (!bridge && count === 1);
 	const read = !button && ARR.some.call(checked, (el) => el.type === "radio");
@@ -172,6 +124,7 @@ const renderItems = (me: UHTMLListboxContentElement) => {
 };
 
 const render = (me: UHTMLListboxContentElement, r?: MutationRecord[]) => {
+	if (!me._root) return; // Not connected
 	const host = getHost(me);
 	const active = host && getActive(me, host); // Before rendering, as an item it renders away is handled right away, before <u-listbox> renders again and finds the host pointing to nothing
 	const items = active ? getItems(me) : [];
@@ -223,17 +176,14 @@ const onRemoved = (
 		setFocus(host); // The item had focus, i.e. from a screen reader
 	}
 
-	const value = getValue(prev);
-	const move = ARR.find.call(me.children, (el) => getValue(el) === value); // So a new element for the same value stays active
+	const move = findByValue(me.children, getValue(prev)); // So a new element for the same value stays active
 	if (move) return setActive(me, host, move);
 
 	const item = near?.parentNode === me ? near : null;
 	const text = `${srText(me, "removed", "Removed")} ${getText(prev).replace(/\s+/g, " ")}`;
 
 	if (item) {
-		clearTimeout(me._announce);
-		me._announce = setTimeout(announce, 300, me);
-		announce(me, `'${text.replace(/[\\']/g, "\\$&")}, '`); // Before it is active, so the item announces it through its ::before. Backslash and quote escaped, as either would end the CSS string
+		announce(me, item, text); // Before it is active, so the screen reader reads it as the name of the item
 		return setActive(me, host, item);
 	}
 	setActiveDescendant(host, null);
@@ -276,8 +226,7 @@ const onClick = (me: UHTMLListboxContentElement, e: MouseEvent) => {
 	const item = getItemAt(me, e);
 	if (item?.slot !== SLOT || attr(me, "aria-readonly")) return; // The item of the consumer is removed by the consumer, and the copy of a radio never
 	const checked = getListbox(me)?.querySelectorAll(CHECKED) || [];
-	const value = attr(item, "value");
-	ARR.find.call(checked, (el) => getValue(el) === value)?.click(); // The option decides
+	findByValue(checked, attr(item, "value"))?.click(); // The option decides
 };
 
 // Keys on its own host, or on an item that got focus anyway, i.e. from a screen reader
@@ -293,10 +242,10 @@ const onKeyDown = (me: UHTMLListboxContentElement, e: KeyboardEvent) => {
 };
 
 // Returns true when the key is handled
-const onKey = (
+export const onKey = (
 	me: UHTMLListboxContentElement,
 	e: KeyboardEvent,
-	host: HTMLElement,
+	host: Element,
 ) => {
 	const { key } = e;
 	const items = getItems(me);
@@ -329,10 +278,19 @@ const onKey = (
 	return key === next;
 };
 
-// The trigger the element is directly before, otherwise the element itself, and nothing inside a button
+// The control of the <u-listbox> pointing to the items: the one with focus, otherwise the one pointing to an item,
+// otherwise the trigger the element is directly before. Without a <u-listbox> the element itself, and nothing inside a button
 const getHost = (me: UHTMLListboxContentElement): HTMLElement | null => {
 	if (me._button) return null;
-	return getListbox(me) ? (me.nextElementSibling as HTMLElement) : me; // Only connected by the trigger directly after it
+	const listbox = getListbox(me);
+	if (!listbox) return me;
+	const focus = getFocused(me);
+	const controls = [getInput(listbox), getButton(listbox)];
+	return (
+		controls.find((el) => el && el === focus) ||
+		controls.find((el) => el && getActive(me, el)) ||
+		(me.nextElementSibling as HTMLElement) // Only connected by the trigger directly after it
+	);
 };
 
 // The item the host points to
@@ -355,6 +313,7 @@ const setActive = (
 // Every item has tabindex -1, as the host has focus. Written on rendered items too, so a copy equals its item
 const setItem = (el: Element) => {
 	attr(el, "tabindex", "-1");
+	prop(el, "ariaSelected", "true");
 	prop(el, "role", "option");
 };
 
@@ -369,27 +328,46 @@ const getItemAt = (me: UHTMLListboxContentElement, e: Event) =>
 
 const findById = (nodes: NodeList, id: string | null): Node | undefined =>
 	ARR.find.call(nodes, (n: Element) => n.id === id);
+const findByValue = (
+	els: Iterable<Element>,
+	val: string | null,
+): HTMLElement | undefined =>
+	ARR.find.call(els, (el: Element) => getValue(el) === val);
 
-// On both slots, as an item inherits from the slot it is in
-const announce = (me: UHTMLListboxContentElement, css?: string) => {
-	for (const { style } of [me._selected, me._consumer])
-		css
-			? style.setProperty(SR_ANNOUNCE, css)
-			: style.removeProperty(SR_ANNOUNCE);
+// Announces the removal through the name of the item becoming active, written as aria-label for a moment, as the screen reader announcing
+// the new active item would cut off aria-live. The name is the whole name, as aria-label replaces it, and the aria-label of the consumer is restored
+const announce = (
+	me: UHTMLListboxContentElement,
+	item: Element,
+	removed: string,
+) => {
+	me._announce?.(); // Restore the previous one right away
+	const prev = attr(item, "aria-label");
+	const remove = attr(me, "aria-readonly")
+		? ""
+		: `, ${srText(me, "remove", "Press to remove")}`; // As the ::after of the item, which aria-label replaces
+	const timer = setTimeout(() => me._announce?.(), 300);
+	me._announce = () => {
+		clearTimeout(timer);
+		attr(item, "aria-label", prev);
+		me._announce = undefined;
+	};
+	attr(
+		item,
+		"aria-label",
+		`${removed}, ${prev || getText(item).replace(/\s+/g, " ")}${remove}`,
+	);
 };
 
-// The <u-listbox> of its trigger: the <button popovertarget> it is inside, or the <button popovertarget>, the <input list>,
-// or the <input> inside the <u-listbox>, it is directly before. Found by id, otherwise around the trigger, and only when the <u-listbox> counts the trigger as its own
+// The <u-listbox> of its control: the <button> it is inside, or the <button> or <input> it is directly before,
+// found by the aria-controls of the control, and only when the <u-listbox> counts the control as its own
 // NOTE: Found by the elements themselves, without anything set up by <u-listbox>, as <u-listboxcontent> is connected first when it is before its <u-listbox>,
 // i.e. when a framework inserts both at once
 const getListbox = (me: UHTMLListboxContentElement) => {
-	const trigger = me._button || me.nextElementSibling;
-	const id =
-		trigger && (attr(trigger, "list") || attr(trigger, "popovertarget"));
-	let el: Element | null | undefined = id ? me._root?.getElementById(id) : null;
-	if (!(el instanceof UHTMLListboxElement)) el = trigger;
-	while (el && !(el instanceof UHTMLListboxElement)) el = el.parentElement;
-	if (el && isLinked(el, me)) return el;
+	const control = me._button || me.nextElementSibling;
+	const id = control && attr(control, CONTROLS);
+	const el = id && me._root?.getElementById(id);
+	if (el instanceof UHTMLListboxElement) return el;
 };
 
 const getNear = (to = 1, at?: Node | MutationRecord | null): Element | null => {
@@ -416,13 +394,42 @@ const getData = (input: HTMLInputElement, item: boolean) => {
 	if (last instanceof Text) last.data = last.data.trimEnd();
 	return data;
 };
+// The first element of its kind in the root pointing to <u-listbox> by aria-controls, matched exactly as the whole value
+const getControl = <T extends "input" | "button">(me: HTMLElement, tag: T) =>
+	me.id
+		? getRoot(me).querySelector(`${tag}[${CONTROLS}="${escCSS(me.id)}"]` as T)
+		: null;
+
+// The <input> filtering the options. Its type is not checked, as aria-controls on a checkbox or radio is misuse
+const getInput = (me: HTMLElement) => getControl(me, "input");
+
+// The <button> opening the popover. Where it is, is not checked, as aria-controls on a button inside the popover is misuse
+const getButton = (me: HTMLElement) => getControl(me, "button");
+
+// The element the host points to by aria-activedescendant: an option of <u-listbox>, or an item of <u-listboxcontent>
+const getActiveDescendant = (host: Element) => {
+	const id = attr(host, ACTIVEDESCENDANT);
+	return id ? getRoot(host).getElementById(id) : null;
+};
+
+// Points the host to the element, and moves data-activedescendant from what it pointed to before, so only one element is marked
+// whichever of <u-listbox> and <u-listboxcontent> takes over. Without an element, the host points to nothing
+const setActiveDescendant = (host: Element, el?: Element | null) => {
+	const prev = getActiveDescendant(host);
+	if (prev && prev !== el) attr(prev, ACTIVE, null);
+	if (el) attr(el, ACTIVE, "");
+	attr(host, ACTIVEDESCENDANT, useId(el));
+};
+
+const setFocus = (el: unknown) =>
+	el instanceof HTMLElement && el.focus({ focusVisible: true });
 
 /**
  * SPECIFICATION
  *
- * <u-listboxcontent> shows what is selected in the <u-listbox> its trigger points to: the <button popovertarget> it is inside,
- * or the <button popovertarget>, the <input list>, or the <input> inside the <u-listbox>, it is directly before.
- * Anywhere else it is not connected to a <u-listbox>, also inside one, or by a button inside one, i.e. a button closing the popover
+ * <u-listboxcontent> shows what is selected in the <u-listbox> its trigger points to by aria-controls: the <button> of the <u-listbox> it is inside,
+ * or the <button> or the filter <input> of the <u-listbox> it is directly before.
+ * Anywhere else it is not connected to a <u-listbox>, also inside one, or by popovertarget alone
  * The vocabulary, and everything the listbox itself does, is specified in u-listbox.ts
  *
  * Rendering
@@ -448,7 +455,8 @@ const getData = (input: HTMLInputElement, item: boolean) => {
  *
  * Host
  * - Items never get focus. The host has focus, and points to the active item by aria-activedescendant, like the owner of <u-listbox> points to its active option
- * - The host is the trigger the element is directly before: a <button popovertarget> or an <input list> outside the <u-listbox>, or the <input> inside it
+ * - The host is the control of its <u-listbox> pointing to the items: the one with focus, otherwise the one already pointing to an item, otherwise the trigger the element is directly before:
+ *   its <button> or its <input>. So the items before the button are reached from the input inside the popover, and the items before the input inside are reached from the button
  * - Without a <u-listbox>, the element is its own host, with tabindex="0"
  * - Content inside a button has no items, and no host
  * - The active item has data-activedescendant, for styling, and an id, so the host can point to it. Every item has tabindex="-1", so it is no tab stop
@@ -457,9 +465,11 @@ const getData = (input: HTMLInputElement, item: boolean) => {
  * Items
  * - Keys on a trigger are given to the element by <u-listbox>, before it handles them itself.
  *   A handled key is prevented, and <u-listbox> then leaves it alone. Keys on its own host are handled directly
- * - ArrowLeft or Backspace on a trigger with no active item: the last item becomes active, when the caret is at the start of the input, or always on a button
+ * - ArrowLeft or Backspace on a trigger with no active item: the last item becomes active, when the caret is at the start of the input, or always on a button,
+ *   also while an option is active. On a closed button with the items before the input inside, the popover opens with the input pointing to the item
  * - ArrowLeft / ArrowRight on an active item: previous / next item, staying on the first. ArrowRight on the last item releases the trigger, which then has
- *   no active item, and <u-listbox> starts over with its own options. On its own host, the last item stays active
+ *   no active item, and <u-listbox> starts over with its own options: none for an input, the first selected otherwise the first for an open button,
+ *   and none for a closed button. On its own host, the last item stays active
  * - Home / End on an active item: first / last item
  * - Backspace, Delete or Enter on an active item: remove the item, by a click on the item. Space too, except in an <input>, where it is text.
  *   The item of a checkbox clicks the checkbox of its option, so the option decides. The item of the consumer is only clicked,
@@ -478,7 +488,8 @@ const getData = (input: HTMLInputElement, item: boolean) => {
  *   An item of the consumer that is replaced by a new element with the same value, otherwise the same text, stays active
  * - When the active item is removed, the previous item becomes active, else the next item. "Removed" followed by the text of the item is announced through
  *   the item becoming active, as the screen reader announcing the new active item would cut off aria-live.
- *   Set on the slots in the shadow root, which the items inherit from, so the light DOM never gets a style attribute.
+ *   Written as aria-label on that item for 300 ms: the whole name, "Removed Poland, Sweden, Press to remove", as aria-label replaces the name,
+ *   and not through ::before, as styles of the consumer can replace generated content. An aria-label of the consumer is restored after, also when another removal comes first
  *   With no item left, nothing is active, and it is announced through the live region. Its own host is then shown until focus leaves it, so focus is not lost to <body>
  *   Nothing else is announced: not what is selected, and not what is removed while no item is active
  */

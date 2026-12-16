@@ -22,6 +22,7 @@ import {
 	labelFor,
 	listboxAttrs,
 	type Option,
+	popoverAttrs,
 	tree,
 } from "../../packages/u-listbox/u-listbox.harness";
 import { harnessState } from "./harness.svelte";
@@ -32,15 +33,14 @@ const patch = (cfg: HarnessConfig) => (patch: HarnessPatch) =>
 </script>
 
 {#snippet item(cfg: HarnessConfig, option: Option)}
-	<li>
+	<li hidden={option.hidden}>
 		{#if cfg.type === "link"}
-			<a href={`#${option.key}`} hidden={option.hidden}>{option.text}</a>
+			<a href={`#${option.key}`}>{option.text}</a>
 		{:else}
-			<label hidden={option.hidden}><input
+			<label><input
 				type={cfg.type}
 				name={cfg.id}
 				value={option.key}
-				disabled={option.disabled}
 				checked={isChecked(cfg, option)}
 				onchange={(event: Event) => handleChange(event, cfg, (checked) => patch(cfg)({ checked }))}
 				onclick={(event: Event) => handleClick(event, cfg)}
@@ -71,30 +71,32 @@ const patch = (cfg: HarnessConfig) => (patch: HarnessPatch) =>
 			{#if cfg.input === "outside"}{@render filter(cfg)}{/if}
 			{#if contentBefore(cfg) === "button"}<u-listboxcontent id={ids(cfg).content}></u-listboxcontent>{/if}
 			{#if cfg.button}
-				<button type="button" id={ids(cfg).button} popovertarget={cfg.id}>
+				<button type="button" id={ids(cfg).button} popovertarget={ids(cfg).popover} aria-controls={cfg.id}>
 					{#if cfg.placeholder === null}Choose{:else}<u-listboxcontent id={ids(cfg).placeholder}>{cfg.placeholder}</u-listboxcontent>{/if}
 				</button>
 			{/if}
-			<u-listbox {...listboxAttrs(cfg)}>
+			<div {...popoverAttrs(cfg)}>
 				{#if cfg.input === "inside"}{@render filter(cfg)}{/if}
-				<ul>
-					{#each tree(cfg.options) as node (node.key)}
-						{#if isGroup(node)}
-							<li>
-								<strong>{node.title}</strong>
-								<ul>
-									{#each node.options as option (option.key)}
-										{@render item(cfg, option)}
-									{/each}
-								</ul>
-							</li>
-						{:else}
-							{@render item(cfg, node)}
-						{/if}
-					{/each}
-				</ul>
+				<u-listbox {...listboxAttrs(cfg)}>
+					<ul>
+						{#each tree(cfg.options) as node (node.key)}
+							{#if isGroup(node)}
+								<li>
+									<strong>{node.title}</strong>
+									<ul>
+										{#each node.options as option (option.key)}
+											{@render item(cfg, option)}
+										{/each}
+									</ul>
+								</li>
+							{:else}
+								{@render item(cfg, node)}
+							{/if}
+						{/each}
+					</ul>
+				</u-listbox>
 				{#if cfg.reset}<button type="reset" id={ids(cfg).reset}>Reset</button>{/if}
-			</u-listbox>
+			</div>
 			<input id={ids(cfg).after} aria-label="After" />
 			<button type="submit">Send</button>
 		</form>

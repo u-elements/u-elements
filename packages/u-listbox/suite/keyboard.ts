@@ -31,28 +31,44 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 				await render(page, cfg);
 				await enter(page, setup);
 				const caret = owner === "input"; // Home and End move the caret in the input, and not the active option
-				const moves = [
-					["ArrowDown", "Sweden"],
-					["Home", caret ? "Sweden" : "Norway"],
-					["End", caret ? "Sweden" : "Poland"],
-					["PageUp", "Norway"],
-					["ArrowDown", "Sweden"],
-					["ArrowDown", "Germany"],
-					["ArrowDown", "Poland"],
-					["ArrowDown", "Norway"], // Wraps around
-					["ArrowUp", "Poland"],
-					["ArrowUp", "Germany"],
-					["PageDown", "Poland"],
-				];
+				const moves = caret // "" is no active option, which is a stop between the last and the first option with an input
+					? [
+							["ArrowDown", "Norway"],
+							["Home", "Norway"],
+							["End", "Norway"],
+							["PageDown", "Poland"],
+							["PageUp", "Norway"],
+							["ArrowUp", ""],
+							["ArrowUp", "Poland"],
+							["ArrowDown", ""],
+							["ArrowDown", "Norway"],
+							["ArrowDown", "Sweden"],
+							["ArrowDown", "Germany"],
+							["ArrowDown", "Poland"],
+							["ArrowDown", ""],
+						]
+					: [
+							["ArrowDown", "Sweden"],
+							["Home", "Norway"],
+							["End", "Poland"],
+							["PageUp", "Norway"],
+							["ArrowDown", "Sweden"],
+							["ArrowDown", "Germany"],
+							["ArrowDown", "Poland"],
+							["ArrowDown", "Norway"], // Wraps around
+							["ArrowUp", "Poland"],
+							["ArrowUp", "Germany"],
+							["PageDown", "Poland"],
+						];
 
-				await expectState(page, at(owner, "Norway"));
+				await expectState(page, caret ? NONE : at("Norway"));
 				for (const [key, text] of moves) {
 					await page.keyboard.press(key);
 					if (caret && (key === "Home" || key === "End")) await settled(page); // Should not move. Not asserting the caret, as End does not move it in Firefox and WebKit on macOS
 					await expectState(page, {
 						open: true,
 						focus: owner,
-						...at(owner, text),
+						...(text ? at(text) : NONE),
 					});
 				}
 			});
@@ -66,13 +82,14 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 				await enter(page, setup);
 
 				await page.keyboard.press("ArrowDown");
+				if (cfg.input) await page.keyboard.press("ArrowDown"); // From no active option
 				await page.keyboard.press("Enter");
 				await expectState(page, {
 					open: true, // Checkboxes keep the popover open
 					focus: owner,
 					checked: ["se"],
 					selected: ["Sweden"],
-					...at(owner, "Sweden"),
+					...at("Sweden"),
 				});
 				await page.keyboard.down("Enter");
 				await page.keyboard.down("Enter"); // Repeats while held down
@@ -84,7 +101,31 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			});
 		}
 
-		test("does not submit with Enter while no options are showing", async ({
+		for (const setup of [POPOVER_INPUT, INLINE_INPUT, OUTSIDE_INPUT]) {
+			test(`does nothing with Enter while no option is active, keeping the popover open (${setup.name})`, async ({
+				page,
+			}) => {
+				await render(page, setup.cfg);
+				await resetLog(page, "change");
+				await resetLog(page, "submit");
+				await enter(page, setup);
+				await page.keyboard.type("e");
+				await expectState(page, { shown: ["Sweden", "Germany"], ...NONE });
+				await page.keyboard.press("Enter");
+				await settled(page);
+				await expectState(page, {
+					open: true,
+					focus: "input",
+					value: "e",
+					checked: [],
+					...NONE,
+				});
+				expect(await logged(page, "change")).toEqual([]);
+				expect(await logged(page, "submit")).toEqual([]);
+			});
+		}
+
+		test("does nothing with Enter while no options are showing, without submitting", async ({
 			page,
 		}) => {
 			await render(page, OUTSIDE_INPUT.cfg);
@@ -93,9 +134,34 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 
 			await page.keyboard.type("zz");
 			await expectState(page, { shown: [], ...NONE });
-			await page.keyboard.press("Enter"); // Nothing to pick, and still not passed on to the form
+			await page.keyboard.press("Enter");
 			await settled(page);
 			await expectState(page, { open: true, value: "zz", checked: [] });
+			expect(await logged(page, "submit")).toEqual([]);
+		});
+
+		test("opens once with Enter held down, without picking or submitting", async ({
+			page,
+		}) => {
+			await render(page, OUTSIDE_INPUT.cfg);
+			await resetLog(page, "change");
+			await resetLog(page, "submit");
+			await enter(page, OUTSIDE_INPUT);
+			await page.keyboard.press("Escape");
+			await expectState(page, { open: false, focus: "input", ...NONE });
+			await page.keyboard.down("Enter");
+			await expectState(page, { open: true, ...at("Norway") });
+			await page.keyboard.down("Enter"); // Repeats while held down
+			await page.keyboard.down("Enter");
+			await page.keyboard.up("Enter");
+			await settled(page);
+			await expectState(page, {
+				open: true,
+				focus: "input",
+				checked: [],
+				...at("Norway"),
+			});
+			expect(await logged(page, "change")).toEqual([]);
 			expect(await logged(page, "submit")).toEqual([]);
 		});
 
@@ -144,7 +210,7 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			await page.locator(INPUT).evaluate(composing, { isComposing: true }); // Confirming a composition, as in Firefox and Safari
 			await page.locator(INPUT).evaluate(composing, { keyCode: 229 }); // As in Chrome, where isComposing can be false with keyCode 229
 			await settled(page);
-			await expectState(page, { checked: [], ...at("input", "Norway") });
+			await expectState(page, { checked: [], ...NONE });
 			expect(await logged(page, "change")).toEqual([]);
 		});
 
@@ -159,13 +225,18 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 				await settled(page);
 				await expectState(page, { open: false, focus: "button", ...NONE });
 			}
-			for (const key of ["ArrowDown", "ArrowUp", "Enter", "Space"]) {
+			for (const [key, text] of [
+				["ArrowDown", "Norway"],
+				["ArrowUp", "Poland"], // The last option
+				["Enter", "Norway"],
+				["Space", "Norway"],
+			]) {
 				await page.keyboard.press(key);
 				await expectState(page, {
 					open: true,
 					focus: "button",
 					checked: [], // Opening does not pick
-					...at("button", "Norway"),
+					...at(text),
 				});
 				await page.keyboard.press("Escape");
 				await expectState(page, { open: false, focus: "button", ...NONE });
@@ -189,14 +260,18 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 				await settled(page);
 				await expectState(page, closed);
 			}
-			for (const key of ["ArrowDown", "ArrowUp", "Enter"]) {
+			for (const [key, text] of [
+				["ArrowDown", "Norway"],
+				["ArrowUp", "Poland"], // The last option showing
+				["Enter", "Norway"], // The first option showing, as nothing is selected
+			]) {
 				await page.keyboard.press(key);
 				await expectState(page, {
 					open: true,
 					focus: "input",
 					value: "o",
 					checked: [], // Opening does not pick
-					...at("input", "Norway"),
+					...at(text),
 				});
 				await page.keyboard.press("Escape"); // Keeps the text
 				await expectState(page, closed);
@@ -209,7 +284,7 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 				open: true,
 				value: "or",
 				shown: ["Norway"],
-				...at("input", "Norway"),
+				...NONE, // Typing has no active option
 			});
 			await page.keyboard.press("Escape");
 			await expectState(page, { open: false, value: "or", ...NONE });
@@ -218,7 +293,7 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 				open: true,
 				value: "o",
 				shown: ["Norway", "Poland"],
-				...at("input", "Norway"),
+				...NONE,
 			});
 		});
 
@@ -228,7 +303,7 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			await render(page, POPOVER_INPUT.cfg);
 			await enter(page, POPOVER_INPUT);
 			await page.keyboard.press("s");
-			await expectState(page, { value: "s", ...at("input", "Sweden") });
+			await expectState(page, { value: "s", shown: ["Sweden"], ...NONE });
 			await page.keyboard.press("Escape");
 			await expectState(page, {
 				open: false,
@@ -243,7 +318,7 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 				focus: "input",
 				value: "",
 				shown: ["Norway", "Sweden", "Germany", "Poland"],
-				...at("input", "Norway"),
+				...NONE,
 			});
 			await page.keyboard.press("Escape");
 			await expectState(page, { open: false, focus: "button" });
@@ -267,12 +342,12 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 		test("is one tab stop without an input", async ({ page }) => {
 			await render(page, INLINE.cfg);
 			await page.keyboard.press("Tab");
-			await expectState(page, { focus: "list", ...at("list", "Norway") });
+			await expectState(page, { focus: "list", ...at("Norway") });
 			await page.keyboard.press("End");
 			await page.keyboard.press("Tab"); // Leaves, and does not stop on the options
 			await expectState(page, { focus: "after", ...NONE });
 			await page.keyboard.press("Shift+Tab");
-			await expectState(page, { focus: "list", ...at("list", "Norway") }); // Starts over
+			await expectState(page, { focus: "list", ...at("Norway") }); // Starts over
 			await expect(page.locator(LIST)).toBeFocused();
 		});
 	});

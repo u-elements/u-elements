@@ -30,7 +30,7 @@ export const filterTests = ({ render }: SuiteContext) => {
 				await render(page, setup.cfg);
 				const input = page.locator(INPUT);
 				const group = page
-					.locator(`${LIST} > li`)
+					.locator(`${LIST} > ul > li`)
 					.filter({ has: page.locator("ul") });
 
 				await enter(page, setup);
@@ -39,24 +39,18 @@ export const filterTests = ({ render }: SuiteContext) => {
 				await expectState(page, {
 					open: true,
 					shown: ["Norway", "Poland"],
-					...at("input", "Norway"),
+					...NONE, // Typing has no active option
 				});
 				await expect(group).toBeVisible(); // Around Poland
 				await page.keyboard.press("r");
-				await expectState(page, {
-					shown: ["Norway"],
-					...at("input", "Norway"),
-				});
+				await expectState(page, { shown: ["Norway"], ...NONE });
 				await expect(group).toBeHidden(); // Title and all, as none of its options are showing
 
 				await input.fill("  LAN "); // Any case, and spaces around are ignored
-				await expectState(page, {
-					shown: ["Poland"],
-					...at("input", "Poland"),
-				});
+				await expectState(page, { shown: ["Poland"], ...NONE });
 				await expect(group).toBeVisible();
 				await input.fill("");
-				await expectState(page, { shown: ALL, ...at("input", "Norway") });
+				await expectState(page, { shown: ALL, ...NONE });
 			});
 		}
 
@@ -78,50 +72,51 @@ export const filterTests = ({ render }: SuiteContext) => {
 
 			await page.keyboard.press("Backspace");
 			await page.keyboard.press("Backspace");
-			await expectState(page, { shown: ALL, ...at("input", "Norway") });
+			await expectState(page, { shown: ALL, ...NONE });
 			await expect(list).toBeVisible();
 		});
 
 		for (const setup of [POPOVER_INPUT, INLINE_INPUT, OUTSIDE_INPUT])
-			test(`collapses the input while no options are showing, also while open (${setup.name})`, async ({
+			test(`collapses an input while no options are showing, also while open, and keeps an input in the popover expanded (${setup.name})`, async ({
 				page,
 			}) => {
 				await render(page, setup.cfg);
 				const input = page.locator(INPUT);
+				const collapsed = setup === POPOVER_INPUT ? "true" : "false";
 
 				await enter(page, setup);
 				await expect(input).toHaveAttribute("aria-expanded", "true");
 				await page.keyboard.type("zz");
 				await expectState(page, { open: true, shown: [], ...NONE }); // Still open, showing the <output> if any
-				await expect(input).toHaveAttribute("aria-expanded", "false");
+				await expect(input).toHaveAttribute("aria-expanded", collapsed);
 				if (setup.cfg.button)
 					await expect(page.locator(BUTTON)).toHaveAttribute(
 						"aria-expanded",
 						"true",
 					); // Follows the popover only
 				await page.keyboard.press("Backspace");
-				await expect(input).toHaveAttribute("aria-expanded", "false");
+				await expect(input).toHaveAttribute("aria-expanded", collapsed);
 				await page.keyboard.press("Backspace");
 				await expectState(page, { open: true, shown: ALL });
 				await expect(input).toHaveAttribute("aria-expanded", "true");
 			});
 
-		test("collapses the input while the consumer renders no options, and expands it when it renders them", async ({
+		test("collapses an input outside while the consumer renders no options, and expands it when it renders them", async ({
 			page,
 		}) => {
 			await render(page, {
-				...INLINE_INPUT.cfg,
+				...OUTSIDE_INPUT.cfg,
 				nofilter: true,
 				replaceOptionsOnInput: [],
 			});
 			const input = page.locator(INPUT);
 
-			await enter(page, INLINE_INPUT);
+			await enter(page, OUTSIDE_INPUT);
 			await page.keyboard.press("x"); // The consumer removes every option from its input handler
 			await expectState(page, { value: "x", shown: [], ...NONE });
 			await expect(input).toHaveAttribute("aria-expanded", "false");
 			await update(page, { options: OPTIONS }); // i.e. results from an API
-			await expectState(page, { shown: ALL, ...at("input", "Norway") });
+			await expectState(page, { shown: ALL, ...NONE });
 			await expect(input).toHaveAttribute("aria-expanded", "true");
 		});
 
@@ -138,17 +133,18 @@ export const filterTests = ({ render }: SuiteContext) => {
 			});
 			await enter(page, INLINE_INPUT);
 			await page.keyboard.press("PageDown"); // Not End, which moves the caret in the input
-			await expectState(page, at("input", "Poland"));
+			await expectState(page, at("Poland"));
 
 			await page.keyboard.press("x"); // In none of the options, which the consumer replaces from its input handler
 			await expectState(page, {
 				value: "x",
 				shown: ["Finland", "France"],
-				...at("input", "Finland"), // Starts over on what the consumer rendered
+				...NONE, // Starts over on what the consumer rendered
 			});
 			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("Enter");
-			await expectState(page, { checked: ["fr"], ...at("input", "France") });
+			await expectState(page, { checked: ["fr"], ...at("France") });
 		});
 
 		test("opens and filters on text entered without a key, like paste and dictation", async ({
@@ -165,7 +161,7 @@ export const filterTests = ({ render }: SuiteContext) => {
 				focus: "input",
 				value: "po",
 				shown: ["Poland"],
-				...at("input", "Poland"),
+				...NONE,
 			});
 			await page.keyboard.press("Escape");
 			await expectState(page, { open: false, value: "po" });

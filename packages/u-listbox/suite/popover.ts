@@ -1,7 +1,6 @@
 // Popover: opening and closing from the button, its label, the input and the consumer. Part of the shared u-listbox suite, see ../u-listbox.suite.ts
 import { logged, resetLog, settled } from "../../suite";
 import { expect, test } from "../../test";
-import type { UHTMLListboxElement } from "../u-listbox";
 import {
 	INLINE_INPUT,
 	OPTIONS,
@@ -10,7 +9,6 @@ import {
 } from "../u-listbox.harness";
 import {
 	AFTER,
-	at,
 	BUTTON,
 	enter,
 	expectState,
@@ -19,6 +17,7 @@ import {
 	leave,
 	NONE,
 	option,
+	POPOVER,
 	type SuiteContext,
 	update,
 } from "./context";
@@ -75,11 +74,7 @@ export const popoverTests = ({ render }: SuiteContext) => {
 			await expectState(page, { open: false, focus: "input", ...NONE });
 			await expect(input).toHaveAttribute("aria-expanded", "false");
 			await input.click();
-			await expectState(page, {
-				open: true,
-				focus: "input",
-				...at("input", "Norway"),
-			});
+			await expectState(page, { open: true, focus: "input", ...NONE });
 			await expect(input).toHaveAttribute("aria-expanded", "true");
 			await input.click(); // A press outside the popover closes it, also on its input
 			await expectState(page, { open: false, focus: "input", ...NONE });
@@ -95,15 +90,15 @@ export const popoverTests = ({ render }: SuiteContext) => {
 			page,
 		}) => {
 			await render(page, { ...POPOVER_INPUT.cfg, checked: ["pl"] });
-			const listbox = page.locator(LISTBOX);
+			const popover = page.locator(POPOVER);
 
-			await listbox.evaluate((el: UHTMLListboxElement) => el.showPopover());
+			await popover.evaluate((el: HTMLElement) => el.showPopover());
 			await expectState(page, {
 				open: true,
 				focus: "input", // Moved to the owner
-				...at("input", "Poland"),
+				...NONE, // Not the selected option, as there is an input
 			});
-			await listbox.evaluate((el: UHTMLListboxElement) => el.hidePopover());
+			await popover.evaluate((el: HTMLElement) => el.hidePopover());
 			await expectState(page, { open: false, ...NONE });
 		});
 

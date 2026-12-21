@@ -1,29 +1,52 @@
-import { attr, getRoot, isBrowser, on } from "../utils";
-
-// Shared by <u-listbox> and <u-listboxcontent>, as they must agree on what they write on the same elements,
-// and on which <input> and <button> belong to a <u-listbox>.
-// Taking the <u-listbox> as a plain element, so this file imports from neither of them
+// biome-ignore format: next-line
+import { attr, escCSS, getFocused, getRoot, IS_BROWSER, on, useId } from "../utils";
 
 export const ACTIVE = "data-activedescendant"; // On the active option or item, for styling, as it does not have focus
 export const ACTIVEDESCENDANT = "aria-activedescendant"; // On the element with focus, pointing to the active option or item
 export const EVENT_KEY = "u-listboxcontent-key";
 export const EVENT_SYNC = "u-listboxcontent-sync";
 export const CONTROLS = "aria-controls";
-
-// Whether the last press was by touch. Updated on every pointerdown, as the same device can switch between touch and mouse, and read by both elements
 let IS_TOUCH = false;
-export const isTouch = () => IS_TOUCH;
-const onTouch = (e: Partial<PointerEvent>) =>
-	(IS_TOUCH = e.pointerType === "touch");
-if (isBrowser())
-	on(document, "pointerdown", onTouch, { capture: true, passive: true });
 
-export const isSource = (me: HTMLElement, el: unknown) =>
-	me === el || me.id === (el as Element)?.getAttribute?.(CONTROLS)
+// biome-ignore format: Updated on every pointerdown, as device can mode
+if (IS_BROWSER) on(document, "pointerdown", (e: Partial<PointerEvent>) => (IS_TOUCH = e.pointerType === "touch"), { capture: true, passive: true });
+
+// biome-ignore format: Chrome has isComposing:false and keyCode:229 on composition
+export const isKeyIgnore = (e:KeyboardEvent) => e.altKey || e.ctrlKey || e.metaKey || e.key === "Tab" || e.key === "Shift" || e.isComposing || e.keyCode === 229;
+export const isTouch = () => IS_TOUCH;
+export const isInput = (el: unknown) =>
+	(el as Node)?.nodeName === "INPUT" ? (el as HTMLInputElement) : null;
+export const isActive = (opt: Node) => (opt as Element)?.hasAttribute?.(ACTIVE);
+export const isSource = (me: HTMLElement, el?: EventTarget | null) =>
+	me === el || (me.id && me.id === (el as Element)?.getAttribute?.(CONTROLS))
 		? (el as HTMLElement)
 		: null;
 
-export const getControlsElement = (source?: Element | null) => {
-	const id = source && attr(source, "aria-controls");
-	return (id && source && getRoot(source).getElementById(id)) || null;
+type Rooted = HTMLElement & { _root?: Document | ShadowRoot }; // _root is kept while disconnecting, when a detached element has no root of its own
+export const getSources = (me: Rooted) => [
+	me,
+	...(me.id && me._root
+		? me._root.querySelectorAll<HTMLElement>(
+				`[aria-controls="${escCSS(me.id)}"]`,
+			)
+		: []),
+];
+
+export const getControl = (source?: Element | null) => {
+	const id = source?.getAttribute(CONTROLS);
+	return (id && getRoot(source as Element).getElementById(id)) || null;
+};
+
+export const syncActive = (me: Rooted, next?: Element | null) => {
+	const nextId = useId(next);
+	const prevId = attr(me, ACTIVEDESCENDANT);
+	if (!prevId && !nextId) return;
+	const prev = prevId
+		? (me._root || getRoot(me)).getElementById(prevId) ||
+			me.querySelector(`[${ACTIVE}]`) // Inside me while detached, where the root can not find it
+		: null;
+	prev?.removeAttribute(ACTIVE);
+	for (const el of getSources(me)) attr(el, ACTIVEDESCENDANT, nextId);
+	if (next) attr(next, ACTIVE, "");
+	isSource(me, getFocused(me)) && next?.scrollIntoView?.({ block: "nearest" });
 };

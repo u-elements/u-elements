@@ -28,12 +28,11 @@ export const setupTests = ({ render }: SuiteContext) => {
 					"none",
 				); // The <u-listbox> is the listbox
 				if (cfg.button || cfg.input)
-					await expect(list).toHaveAttribute("aria-label", "listbox"); // From --sr-label, as a control names itself, and the listbox is named apart from it
+					await expect(list).toHaveAttribute("aria-label", "selected"); // From --sr-selected, as a control names itself, and the listbox is named apart from it
 				else await expect(list).not.toHaveAttribute("aria-label"); // Without a control there is no name to write, so the consumer names the list
-				await expect(list).toHaveAttribute(
-					"tabindex",
-					owner === "list" ? "0" : "-1", // Only a tab stop when it is the owner
-				);
+				if (owner === "list")
+					await expect(list).toHaveAttribute("tabindex", "0");
+				else await expect(list).not.toHaveAttribute("tabindex"); // Only a tab stop when it is the owner, and not focusable otherwise
 				if (isAndroid())
 					await expect(list).not.toHaveAttribute("aria-multiselectable");
 				else await expect(list).toHaveAttribute("aria-multiselectable", "true");

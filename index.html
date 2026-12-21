@@ -196,11 +196,16 @@
           </fieldset>
         </u-listbox>
       </div> -->
-      <!-- <u-listboxcontent id="listbox-content-consumer">
-        <data value="1">Filter 1</data>
-        <data value="2">Filter 2</data>
-        <data value="3">Filter 3</data>
-      </u-listboxcontent> -->
+      <u-listboxcontent id="listbox-content-consumer">
+        <button type="button" value="1">Filter 1</button>
+        <button type="button" value="2">Filter 2</button>
+        <button type="button" value="3">Filter 3</button>
+      </u-listboxcontent>
+      <script>
+        document.getElementById('listbox-content-consumer').addEventListener('click', (e)=> {
+          e.target.closest('button')?.remove();
+        })
+      </script>
       <br>
       <br>
       <label>

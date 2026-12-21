@@ -50,13 +50,13 @@ Only `<u-listbox>`, the `<ul>` and its options are required. Add the other parts
 | --- | --- | --- |
 | `<u-listbox>` | | The listbox, and gets `role="listbox"` |
 | `<ul>` | The `<ul>` inside `<u-listbox>`, also with elements between, i.e. to scroll | Contains the options, and gets `role="none"` |
-| `<input>` | The first [`<input>`](#input) with `aria-controls` pointing to the `id` of the `<u-listbox>` | Filters the options, and has focus while picking |
-| `<button>` | The first `<button>` with `aria-controls` pointing to the `id` of the `<u-listbox>` | Opens the popover |
+| `<input>` | An [`<input>`](#input) with `aria-controls` pointing to the `id` of the `<u-listbox>` | Filters the options, and has focus while picking |
+| `<button>` | A `<button>` with `aria-controls` pointing to the `id` of the `<u-listbox>` | Opens the popover |
 | Popover | The closest element with `popover` around the `<u-listbox>`, or the `<u-listbox>` itself | Hides the options until opened |
 | `<output>` | The first [`<output>`](#output) with `for` pointing to the `id` of the `<u-listbox>` | Shows a text when no options are showing |
 | `<u-listboxcontent>` | Inside the `<button>`, or right before the `<button>` or the `<input>` | Shows what is selected |
 
-`aria-controls` must be exactly the `id` of the `<u-listbox>`, and is never written or removed by `<u-listbox>`. More than one `<input>`, or more than one `<button>`, pointing to the same `<u-listbox>` is not supported: only the first is set up. Never set `aria-controls` on a checkbox or radio, i.e. a "Select all", or on a `<button>` inside the popover, as it is then set up as the `<input>` filtering or the `<button>` opening.
+`aria-controls` must be exactly the `id` of the `<u-listbox>`, and is never written or removed by `<u-listbox>`. More than one `<input>`, or more than one `<button>`, pointing to the same `<u-listbox>` is not supported: each is set up as a combobox, but only the last control in the page filters and has focus while picking. Never set `aria-controls` on a checkbox or radio, i.e. a "Select all", or on a `<button>` inside the popover, as it is then set up as the `<input>` filtering or the `<button>` opening.
 
 **Order:** Place the `<button>` before the `<input>`, and both before the `<u-listbox>`. A click on an option moves focus back to the control closest to the `<u-listbox>`, so a `<button>` after the `<input>`, or a control after the `<u-listbox>`, is not supported.
 
@@ -105,7 +105,7 @@ An option is a `<li>` directly around a `<label>` with a checkbox or radio insid
 - **Checkbox or radio:** A checkbox is toggled when picked, and the popover stays open. A radio replaces the other radios with the same `name`, and closes the popover, like a native `<select>`. The browser does this, so the input type is all that tells single from multiple
 - **`name`:** Radios only replace each other when they have the same `name`, so radios always need one. Checkboxes need one to be submitted with a form
 - **`value`:** What is submitted with a form, like for any checkbox or radio
-- **No `hidden` or `disabled`:** `<u-listbox>` has no hidden or disabled options, so never set `hidden` on the `<label>` or `disabled` on the `<input>`. The option is still shown, and can be picked. A checked `<input>` that is disabled is not shown as selected in `<u-listboxcontent>`, as it is not submitted with the form either
+- **No `hidden` or `disabled`:** `<u-listbox>` has no hidden or disabled options, so never set `hidden` on the `<label>` or `disabled` on the `<input>`. `hidden` on the `<label>` hides the whole option, unless `data-nofilter`, so hide its `<li>` as described below instead. With `disabled`, the option is still shown, and can be picked. A checked `<input>` that is disabled is not shown as selected in `<u-listboxcontent>`, as it is not submitted with the form either
 
 **Hiding options:** `<u-listbox>` writes `hidden` on every `<li>`, so never set it yourself:
 - The `<li>` of an option is hidden while it is without what is typed. To hide an option, remove it, or use `data-nofilter` and set `hidden` on its `<li>` yourself
@@ -177,9 +177,9 @@ The popover is native: set [`popover`](https://developer.mozilla.org/en-US/docs/
 
 A `<button>` with only `aria-controls` is opened and closed by `<u-listbox>` instead, so it does nothing before JavaScript has loaded. Without a popover around, the `<button>` is always expanded, and has nothing to open.
 
-**The `<button>` needs a label:** a `<label for>`, `aria-label` or `aria-labelledby`. A combobox is not named by its content, as its content is its value, so a button without a label has no name for screen readers. The label does not name the listbox, which is named by `--sr-label`, see [`<u-listbox>`](#u-listbox-1).
+**The `<button>` needs a label:** a `<label for>`, `aria-label` or `aria-labelledby`. A combobox is not named by its content, as its content is its value, so a button without a label has no name for screen readers. The label does not name the listbox, which is named by `--sr-selected`, see [`<u-listbox>`](#u-listbox-1).
 
-It also closes the popover when a radio or a link is picked, and on Tab and Escape. A `<button>` inside the popover can only close it, i.e. a close button with `popovertarget`. It is left to the browser, so never give it `aria-controls`.
+It also closes the popover when a radio or a link is picked, and on Tab and Escape. With an `<input>` and an active option, Escape first moves back to the `<input>`, and closes on the next press. A `<button>` inside the popover can only close it, i.e. a close button with `popovertarget`. It is left to the browser, so never give it `aria-controls`.
 
 **`popover="manual"` is not supported.** `<u-listbox>` leaves closing on a press outside to the browser, which only does so for `popover` and `popover="auto"`.
 
@@ -301,29 +301,31 @@ Only checkboxes get removable items. A selected radio is shown as an item that c
 </button>
 ```
 
-What is selected is rendered as `<data slot="selected">` elements directly in the `<u-listboxcontent>`, after your own content, so you can [style them](#styling) like your own elements:
+What is selected is rendered as `<data slot="dynamic">` elements directly in the `<u-listboxcontent>`, after your own content, so you can [style them](#styling) like your own elements:
 
 ```html
 <!-- Inside a button -->
 <u-listboxcontent>
   Choose country
-  <data slot="selected" value="no">Norway</data>
+  <data slot="dynamic" value="no">Norway</data>
 </u-listboxcontent>
 
 <!-- Anywhere else -->
 <u-listboxcontent role="listbox">
-  <data slot="selected" role="option" value="no">Norway</data>
-  <data slot="selected" role="option" value="se">Sweden</data>
+  <data slot="dynamic" role="option" value="no">Norway</data>
+  <data slot="dynamic" role="option" value="se">Sweden</data>
 </u-listboxcontent>
 ```
 
-Never set `slot="selected"` on your own elements, as it is how `<u-listboxcontent>` tells what it has rendered from your content, so such an element is removed.
+Never set `slot="dynamic"` on your own elements, as it is how `<u-listboxcontent>` tells what it has rendered from your content, so such an element is removed.
 
-**Items:** Each item ends with a remove symbol, and is removed by clicking anywhere on it, or by pressing Enter, Space, Backspace or Delete while the item is active. Arrow left and right move between the items, and Home and End to the first and last.
+**Items:** Each item ends with a remove symbol, and is removed by clicking anywhere on it, or by pressing Enter, Space, Backspace or Delete while the item is active. Arrow left and right move between the items.
 
 Items never get focus. Like the options of `<u-listbox>`, the active item gets a `data-activedescendant` attribute, and the element with focus points to it with `aria-activedescendant`, so [style the active item](#styling) yourself:
-- Right before the `<button>` or the `<input>`, focus stays on that `<button>` or `<input>`. Arrow left on the `<button>`, or arrow left or Backspace in the `<input>` with the caret at the start of the text, makes the last item active. Backspace only makes it active, so pressing it once more removes the item
-- Arrow right on the last item, arrow up, arrow down, Escape or typing makes no item active again, and the key is then handled by `<u-listbox>`, so typing lands in the `<input>`. Space in the `<input>` is text, so it does not remove
+- Right before the `<button>` or the `<input>`, focus stays on that `<button>` or `<input>`. Arrow left on the `<button>`, or in the `<input>` with the caret at the start of the text, makes the last item active. Backspace never does, so it only deletes text in the `<input>`
+- Space removes the active item also in the `<input>`, where it is otherwise text
+- Arrow right on the last item, or Escape, makes no item active again. Escape is then done, so the popover stays open, and closes on the next press
+- Any other key, i.e. arrow up, arrow down, Home, End or typing, makes no item active again, and is then handled by `<u-listbox>`, so typing lands in the `<input>`
 - When the items are right before the button, the button tells screen reader users how many there are to find by arrow left
 - In right-to-left text, i.e. with `dir="rtl"`, arrow left and arrow right are swapped, as the items are then to the right of the `<button>` or the `<input>`. Translate `--sr-found` to tell the direction, see [translating texts](#translating-texts)
 - Removing the item of a checkbox is a click on the checkbox, so it dispatches `change`, and can be prevented, like a pick
@@ -378,9 +380,9 @@ Each checked option is submitted as its own entry. The `<input>` filtering the o
   - `data-nofilter` turns off filtering, so you can filter the options yourself, by removing them or setting `hidden` on their `<li>`. Set it from the start, as `hidden` written by `<u-listbox>` before it is set stays until you remove it
 - **Added by `<u-listbox>`:**
   - `role="listbox"`, and `aria-multiselectable` from whether the options are checkboxes
-  - `tabindex="0"` when it is the element with focus while picking, so without an `<input>` and a `<button>`, otherwise `tabindex="-1"`
+  - `tabindex="0"` when it is the element with focus while picking, so without an `<input>` and a `<button>`. With one of them, it has no `tabindex`, and is not focusable
   - `hidden` while no options are showing, as a listbox must have options
-  - `aria-label`, written once from `--sr-label` when it has a `<button>` or an `<input>`, see [translating texts](#translating-texts). It is not named by them, as they name themselves, and the text of a `<button>` is what is selected. It is not written again when `--sr-label` changes. Set `aria-label` or `aria-labelledby` yourself to name it differently, or when it has no `<button>` or `<input>`, and `<u-listbox>` leaves it alone
+  - `aria-label`, written once from `--sr-selected` when it has a `<button>` or an `<input>`, see [translating texts](#translating-texts). It is not named by them, as they name themselves, and the text of a `<button>` is what is selected. It is not written again when `--sr-selected` changes. Set `aria-label` or `aria-labelledby` yourself to name it differently, or when it has no `<button>` or `<input>`, and `<u-listbox>` leaves it alone
 - **DOM interface:** `UHTMLListboxElement` extends [`HTMLElement`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement), and adds nothing to it
 
 **Rendered later:** An `<input>` or `<button>` you render, remove, or point elsewhere after the `<u-listbox>` is set up when it or the `<u-listbox>` gets focus, or when the options change. So is `popover` added to or removed from an element around the `<u-listbox>`.
@@ -431,8 +433,8 @@ The keys work on the `<input>`, otherwise on the `<button>`, otherwise on the `<
 | Page up and page down | Moves to the first or last option |
 | Home and End | Moves to the first or last option, except in the `<input>`, where they move the caret |
 | Enter | Opens the popover, otherwise picks the active option. It never submits the form |
-| Space | Like Enter, except in the `<input>`, where it is text |
-| Escape | Closes the popover |
+| Space | Like Enter, except in the `<input>` while no option is active, where it is text |
+| Escape | Closes the popover. With an `<input>` and an active option, it first moves back to the `<input>` |
 | Tab | Moves focus on, which closes the popover |
 | Typing | Filters in the `<input>`, and opens the popover. Without an `<input>`, it moves to the next option starting with what is typed, like in a native `<select>`, where Space also is text |
 
@@ -455,7 +457,7 @@ Listen for the native events, which bubble, so one listener on the `<u-listbox>`
 | `u-listbox [aria-selected="true"]` | Selected options |
 | `u-listbox [data-activedescendant]` | The option active by keyboard |
 | `u-listboxcontent` | What is selected, i.e. with `display: flex` and `gap` to lay out the items |
-| `u-listboxcontent [slot="selected"]` | Each item, the selected option inside a `<button>`, and a selected radio |
+| `u-listboxcontent [slot="dynamic"]` | Each item, the selected option inside a `<button>`, and a selected radio |
 | `u-listboxcontent [role="option"]` | Each item |
 | `u-listboxcontent [data-activedescendant]` | The item active by keyboard |
 | `u-listboxcontent [role="option"]::after` | The remove symbol at the end of each item. Set `--x` to change the symbol |
@@ -525,13 +527,12 @@ Texts are translated through CSS custom properties. The values must be quoted, a
 
 ```css
 :root {
-  --sr-selected: "selected"; /* After the number of selected options, shown in <u-listboxcontent> inside a button. Also the name of the list of items */
+  --sr-selected: "selected"; /* After the number of selected options, shown in <u-listboxcontent> inside a button. Also the name of the list of items, and of <u-listbox> when it has a button or an input */
   --sr-found: "Navigate left to find"; /* Before the number of selected options */
   --sr-remove: "Press to remove";
   --sr-removed: "Removed"; /* Before the text of an item removed while it is active */
   --sr-hit: "hit"; /* After the number of hits, when there is one */
   --sr-hits: "hits"; /* After the number of hits */
-  --sr-label: "listbox"; /* The name of <u-listbox>, when it has a button or an input */
 }
 ```
 
@@ -541,7 +542,7 @@ You can server side render `<u-listbox>` by using [Declarative Shadow DOM](https
 **Hydration:** When `<u-listbox>` is defined before your framework hydrates, the client DOM differs from the server markup in two ways:
 
 - **Attributes** are added on `<u-listbox>`, on the elements inside it, and on its `<button>`, `<input>`, `<output>` and `<u-listboxcontent>`. Use `suppressHydrationWarning` in React, `data-allow-mismatch="attribute"` in Vue, or similar for your framework on these elements, to avoid hydration warnings
-- **Elements** are added in `<u-listboxcontent>` when options are preselected: a `<data slot="selected">` for each. Allowing attributes to differ does not cover these
+- **Elements** are added in `<u-listboxcontent>` when options are preselected: a `<data slot="dynamic">` for each. Allowing attributes to differ does not cover these
 
 In Vue, use `data-allow-mismatch` without a value on `<u-listboxcontent>`. Vue then removes the elements added next to your placeholder without a warning, and `<u-listboxcontent>` renders them again. In React, hydration fails on the added elements, also with `suppressHydrationWarning`, and everything is rendered again in the browser. Leave the content of `<u-listboxcontent>` to the element with `dangerouslySetInnerHTML` to avoid this, with your placeholder as the HTML, or an empty string:
 

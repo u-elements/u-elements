@@ -142,6 +142,7 @@ export const contentTests = ({ render }: SuiteContext) => {
 					"Sweden",
 					"Poland",
 				]);
+				if (setup.cfg.input) await page.keyboard.press("Escape"); // Back to the input first, as the option picked is active
 				await page.keyboard.press("Escape");
 				await expectState(page, { open: false, focus: setup.owner });
 

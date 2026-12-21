@@ -181,12 +181,64 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			});
 		}
 
-		test("types Space in an input", async ({ page }) => {
+		test("types Space in an input while no option is active, and picks with it while one is", async ({
+			page,
+		}) => {
 			await render(page, INLINE_INPUT.cfg);
 			await enter(page, INLINE_INPUT);
 			await page.keyboard.press("Space");
 			await settled(page);
 			await expectState(page, { value: " ", checked: [] });
+
+			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("Space"); // Picks, and is not typed
+			await expectState(page, {
+				focus: "input",
+				value: " ",
+				checked: ["no"],
+				...at("Norway"),
+			});
+			await page.keyboard.press("n"); // Typing leaves no option active
+			await page.keyboard.press("Space");
+			await expectState(page, { value: " n ", checked: ["no"], ...NONE });
+		});
+
+		test("picks with Space on the option it opened on in an input", async ({
+			page,
+		}) => {
+			await render(page, OUTSIDE_INPUT.cfg);
+			await page.locator(INPUT).focus();
+			await page.keyboard.press("Space"); // Opens, and is not typed
+			await expectState(page, {
+				open: true,
+				value: "",
+				checked: [],
+				...at("Norway"),
+			});
+			await page.keyboard.press("Space");
+			await expectState(page, { value: "", checked: ["no"], ...at("Norway") });
+		});
+
+		test("leaves no option active with Escape in an input, and closes on the next press", async ({
+			page,
+		}) => {
+			await render(page, INLINE_INPUT.cfg);
+			await enter(page, INLINE_INPUT);
+			await page.keyboard.press("n");
+			await page.keyboard.press("ArrowDown");
+			await expectState(page, { value: "n", ...at("Norway") });
+			await page.keyboard.press("Escape"); // Keeps the text
+			await expectState(page, { focus: "input", value: "n", ...NONE });
+			await page.keyboard.press("Space"); // Text again
+			await expectState(page, { value: "n ", checked: [], ...NONE });
+		});
+
+		test("closes with one Escape without an input", async ({ page }) => {
+			await render(page, POPOVER.cfg);
+			await enter(page, POPOVER);
+			await expectState(page, { open: true, focus: "button", ...at("Norway") });
+			await page.keyboard.press("Escape");
+			await expectState(page, { open: false, focus: "button", ...NONE });
 		});
 
 		test("leaves keys with a modifier, and keys while composing", async ({
@@ -273,6 +325,8 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 					checked: [], // Opening does not pick
 					...at(text),
 				});
+				await page.keyboard.press("Escape"); // Back to the input first, as an option is active
+				await expectState(page, { ...closed, open: true });
 				await page.keyboard.press("Escape"); // Keeps the text
 				await expectState(page, closed);
 			}
@@ -323,7 +377,9 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			await page.keyboard.press("Escape");
 			await expectState(page, { open: false, focus: "button" });
 			await page.keyboard.press("ArrowDown"); // Opened by keyboard
-			await expectState(page, { open: true, focus: "input" });
+			await expectState(page, { open: true, focus: "input", ...at("Norway") });
+			await page.keyboard.press("Escape"); // Leaves no option active first, and keeps the popover open
+			await expectState(page, { open: true, focus: "input", ...NONE });
 			await page.keyboard.press("Escape");
 			await expectState(page, { open: false, focus: "button", ...NONE });
 		});

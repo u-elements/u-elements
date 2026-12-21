@@ -13,6 +13,7 @@ import {
 	BUTTON,
 	enter,
 	expectState,
+	focusOption,
 	INPUT,
 	LIST,
 	LISTBOX,
@@ -66,7 +67,7 @@ export const mountTests = ({ render }: SuiteContext) => {
 
 			await update(page, { input: "inside" });
 			await input.focus(); // A control outside tells nothing when it is rendered, so it is set up when it gets focus
-			await expect(list).toHaveAttribute("tabindex", "-1"); // The input is now the tab stop
+			await expect(list).not.toHaveAttribute("tabindex"); // The input is now the tab stop
 			await expectState(page, { focus: "input", ...NONE }); // The input is the owner, so none until an arrow
 			await expect(input).toHaveAttribute("role", "combobox");
 			await expect(input).toHaveAttribute("aria-controls", "list"); // The consumer's
@@ -80,7 +81,8 @@ export const mountTests = ({ render }: SuiteContext) => {
 			await leave(page);
 			await expectState(page, NONE);
 			await update(page, { input: null, value: "" });
-			await list.focus(); // Followed when focus enters, as removing a control outside tells nothing either
+			await focusOption(page, "Norway"); // Followed when focus enters an option, as removing a control outside tells nothing either, and the list is not focusable until then
+			await list.focus();
 			await expectState(page, { shown: ALL }); // Nothing left to filter on
 			await expect(list).toHaveAttribute("tabindex", "0");
 			await expectState(page, { focus: "list", ...at("Norway") });
@@ -136,7 +138,8 @@ export const mountTests = ({ render }: SuiteContext) => {
 
 			await update(page, { popover: false, button: false });
 			await expect(page.locator(LISTBOX)).toBeVisible();
-			await page.locator(LIST).focus(); // The popover around changing tells nothing, so followed when focus enters
+			await focusOption(page, "Norway"); // The popover around changing tells nothing, so followed when focus enters an option, as the list is not focusable until then
+			await page.locator(LIST).focus();
 			await expect(page.locator(LIST)).toHaveAttribute("tabindex", "0"); // A tab stop again
 			await page.keyboard.press("ArrowDown");
 			await expectState(page, { focus: "list", ...at("Sweden") });

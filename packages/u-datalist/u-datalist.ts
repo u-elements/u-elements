@@ -14,8 +14,8 @@ import {
 	getInputLabel,
 	getRoot,
 	IS_ANDROID,
+	IS_BROWSER,
 	IS_IOS,
-	isBrowser,
 	off,
 	on,
 	onFocusLeave,
@@ -336,7 +336,7 @@ const announce = (self: UHTMLDataListElement, hits: HTMLOptionElement[]) => {
 };
 
 // Polyfill input.list so it also receives u-datalist
-if (isBrowser())
+if (IS_BROWSER)
 	Object.defineProperty(HTMLInputElement.prototype, "list", {
 		configurable: true,
 		enumerable: true,

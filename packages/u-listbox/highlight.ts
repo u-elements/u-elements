@@ -1,6 +1,6 @@
-import { isBrowser, LINE_BREAKS } from "../utils";
+import { IS_BROWSER, LINE_BREAKS } from "../utils";
 
-const SUPPORT = isBrowser() && !!window.CSS?.highlights;
+const SUPPORT = IS_BROWSER && !!window.CSS?.highlights;
 const RANGES = new WeakMap<Element, AbstractRange[]>(); // The highlighted marks of each listbox, as the highlight is shared by every listbox in the document
 const NAME = "mark"; // The name of the highlight, styled with ::highlight(mark)
 

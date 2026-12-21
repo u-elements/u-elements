@@ -70,6 +70,8 @@ export const activeTests = ({ render }: SuiteContext) => {
 					focus: "input",
 					...at("Norway"),
 				});
+				await page.keyboard.press("Escape"); // Back to the input first, as an option is active
+				await expectState(page, { open: true, focus: "input", ...NONE });
 				await page.keyboard.press("Escape");
 				await expectState(page, { open: false });
 				await from.focus();
@@ -79,6 +81,7 @@ export const activeTests = ({ render }: SuiteContext) => {
 					focus: "input",
 					...at("Poland"),
 				});
+				await page.keyboard.press("Escape");
 				await page.keyboard.press("Escape");
 				await expectState(page, { open: false });
 				await from.focus();
@@ -352,6 +355,13 @@ export const activeTests = ({ render }: SuiteContext) => {
 				...NONE,
 			});
 			await focusOption(page, "Sweden");
+			await page.keyboard.press("Escape"); // Moves focus back to the input, without closing
+			await expectState(page, {
+				open: true,
+				focus: "input",
+				value: "s",
+				...NONE,
+			});
 			await page.keyboard.press("Escape");
 			await expectState(page, { open: false, ...NONE });
 		});

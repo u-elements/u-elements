@@ -4,7 +4,7 @@ export const isBrowser = () =>
 	typeof window.navigator !== "undefined"; // Dynamic since Jest+jsdom tests can unmount document live
 
 // Bad, but needed
-const IS_BROWSER = isBrowser(); // Cache this since it's used in many places and can be dynamic in tests
+export const IS_BROWSER = isBrowser(); // Cache this since it's used in many places and can be dynamic in tests
 const AGENT = IS_BROWSER ? navigator.userAgent : "";
 const IS_SAMSUNGINTERNET = /samsungbrowser/i.test(AGENT); // Samsung Internet on Android
 export const IS_ANDROID = /android/i.test(AGENT);
@@ -18,11 +18,7 @@ export const IS_MAC =
 	// @ts-expect-error Typescript has not implemented userAgentData yet https://stackoverflow.com/a/71392474
 	/^Mac/i.test(navigator.userAgentData?.platform || navigator.platform);
 
-export const SUPPORTS_CONSTRUCTED_CSS =
-	IS_BROWSER && window.CSSStyleSheet && document.adoptedStyleSheets;
-
 // Constants for better compression and control
-export const FOCUS = { focusVisible: true };
 export const DISPLAY_BLOCK = `:host(:not([hidden],[popover])) { display: block }`;
 export const EVENT_ONCE = { once: true, capture: true, passive: true };
 export const FOCUS_OUTLINE = `outline: 1px dotted; outline: 5px auto Highlight; outline: 5px auto -webkit-focus-ring-color`; // Outline styles in order: fallback, Mozilla, WebKit
@@ -64,8 +60,8 @@ export const on = (
 	el: Node | Window | ShadowRoot,
 	...rest: Parameters<typeof Element.prototype.addEventListener>
 ): (() => void) => {
-	const [types, ...options] = rest;
-	for (const type of types.split(" ")) el.addEventListener(type, ...options);
+	const [type, ...opt] = rest;
+	for (const key of type.split(" ")) key && el.addEventListener(key, ...opt);
 	return () => off(el, ...rest);
 };
 
@@ -79,8 +75,8 @@ export const off = (
 	el: Node | Window | ShadowRoot,
 	...rest: Parameters<typeof Element.prototype.removeEventListener>
 ): void => {
-	const [types, ...options] = rest;
-	for (const type of types.split(" ")) el.removeEventListener(type, ...options);
+	const [type, ...opt] = rest;
+	for (const key of type.split(" ")) key && el.removeEventListener(key, ...opt);
 };
 
 /**
@@ -92,12 +88,11 @@ export const attachStyle = (el: Element, css: string) => {
 	const root = el.shadowRoot || el.attachShadow({ mode: "open" }); // Respects Declarative Shadow DOM
 	if (!root.querySelector("slot")) root.appendChild(tag("slot"));
 	if (!root.querySelector("style")) {
-		if (!SUPPORTS_CONSTRUCTED_CSS) root.appendChild(tag("style", null, css));
-		else {
+		if (window.CSSStyleSheet && document.adoptedStyleSheets) {
 			const sheet = new CSSStyleSheet();
 			sheet.replaceSync(css);
 			root.adoptedStyleSheets = [sheet];
-		}
+		} else root.appendChild(tag("style", null, css));
 	}
 	return root;
 };
@@ -390,7 +385,7 @@ export const ariaNotify = (text?: string) => {
 };
 
 const SUPPORTS_REFLECT =
-	isBrowser() &&
+	IS_BROWSER &&
 	((r) => attr(Object.assign(tag("div"), { role: r }), "role") === r)("none");
 
 /**

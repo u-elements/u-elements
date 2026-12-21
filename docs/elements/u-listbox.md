@@ -105,12 +105,14 @@ An option is a `<li>` directly around a `<label>` with a checkbox or radio insid
 - **Checkbox or radio:** A checkbox is toggled when picked, and the popover stays open. A radio replaces the other radios with the same `name`, and closes the popover, like a native `<select>`. The browser does this, so the input type is all that tells single from multiple
 - **`name`:** Radios only replace each other when they have the same `name`, so radios always need one. Checkboxes need one to be submitted with a form
 - **`value`:** What is submitted with a form, like for any checkbox or radio
-- **No `hidden` or `disabled`:** `<u-listbox>` has no hidden or disabled options, so never set `hidden` on the `<label>` or `disabled` on the `<input>`. `hidden` on the `<label>` hides the whole option, unless `data-nofilter`, so hide its `<li>` as described below instead. With `disabled`, the option is still shown, and can be picked. A checked `<input>` that is disabled is not shown as selected in `<u-listboxcontent>`, as it is not submitted with the form either
+- **No `hidden`:** never set `hidden` on the `<label>`, as it hides the whole option, unless `data-nofilter`. Hide its `<li>` as described below instead
+- **`disabled`:** an option with `disabled` on its `<input>` is still shown and reached by keys, but can not be picked, as the browser does not click a disabled checkbox or radio. A checked `<input>` that is disabled is not shown as selected in `<u-listboxcontent>`, as it is not submitted with the form either. Style it yourself, i.e. with `li:has(:disabled)`
 
 **Hiding options:** `<u-listbox>` writes `hidden` on every `<li>`, so never set it yourself:
 - The `<li>` of an option is hidden while it is without what is typed. To hide an option, remove it, or use `data-nofilter` and set `hidden` on its `<li>` yourself
 - The `<li>` around a [group](#groups) is shown while any of its options is showing. To hide a group, hide every option in it
 - Every other `<li>` is hidden, so a text like "Showing 10 of 200" goes outside the list, i.e. next to the `<u-listbox>` in the popover
+- Everything around a showing option is shown, so `hidden` is also removed from the `<ul>`, and from an element between it and the `<u-listbox>`, i.e. to scroll
 
 The `<u-listbox>` itself, and the `<output>` for when there are no options, are hidden by `<u-listbox>` too, see below. Hide an element around the `<u-listbox>` instead. Leave the `<output>` without text to show nothing.
 
@@ -177,7 +179,7 @@ The popover is native: set [`popover`](https://developer.mozilla.org/en-US/docs/
 
 A `<button>` with only `aria-controls` is opened and closed by `<u-listbox>` instead, so it does nothing before JavaScript has loaded. Without a popover around, the `<button>` is always expanded, and has nothing to open.
 
-**The `<button>` needs a label:** a `<label for>`, `aria-label` or `aria-labelledby`. A combobox is not named by its content, as its content is its value, so a button without a label has no name for screen readers. The label does not name the listbox, which is named by `--sr-selected`, see [`<u-listbox>`](#u-listbox-1).
+**The `<button>` needs a label:** a `<label for>`, `aria-label` or `aria-labelledby`. A combobox is not named by its content, as its content is its value, so a button without a label has no name for screen readers. The label does not name the listbox, which is named by `--sr-options`, see [`<u-listbox>`](#u-listbox-1).
 
 It also closes the popover when a radio or a link is picked, and on Tab and Escape. With an `<input>` and an active option, Escape first moves back to the `<input>`, and closes on the next press. A `<button>` inside the popover can only close it, i.e. a close button with `popovertarget`. It is left to the browser, so never give it `aria-controls`.
 
@@ -221,6 +223,7 @@ Place the `<input>` outside the popover instead, and it is always shown, and ope
 - The popover closes when anything outside it is pressed, including the `<input>`
 - The `<input>` is the anchor of the popover, so the same CSS positions it
 - The text in the `<input>` only filters the options. It is not filled when an option is picked, and not emptied when the popover closes
+- Enter while no option is active submits the form around the `<input>`, like in any text field, and closes the popover. Call `event.preventDefault()` on `submit`, or on `keydown` of the `<input>`, to keep it from submitting. An `<input>` inside the popover never submits, as it is part of the picker
 - A `<button>` outside the popover can point to the same `<u-listbox>` too, i.e. to show all options. It opens the popover, and moves focus to the `<input>`
 
 ## Links
@@ -228,16 +231,20 @@ Place the `<input>` outside the popover instead, and it is always shown, and ope
 An `<a>` directly in a `<li>` is an option too, reached and filtered like the others, but followed instead of selected, i.e. for search results:
 
 ```html
-<input type="search" aria-label="Search" aria-controls="my-results" />
-<u-listbox popover id="my-results">
-  <ul>
-    <li><a href="/norway">Norway</a></li>
-    <li><a href="/sweden">Sweden</a></li>
-  </ul>
-</u-listbox>
+<form action="/search">
+  <input type="search" name="q" aria-label="Search" aria-controls="my-results" enterkeyhint="search" />
+  <u-listbox popover id="my-results">
+    <ul>
+      <li><a href="/norway">Norway</a></li>
+      <li><a href="/sweden">Sweden</a></li>
+    </ul>
+  </u-listbox>
+</form>
 ```
 
 The `<a>` itself gets `role="option"` and `aria-selected="false"`, as it is never selected, and its `<li>` gets `role="none"`. Enter on the active link is a real click, so it is followed by the browser, or by your router, and the popover closes. Links and options to select can be mixed in the same list.
+
+Enter while no link is active submits the form, so users can search for what they typed. This is because the `<input>` is outside the popover, see [input outside the popover](#input-outside-the-popover). The browser only submits on Enter when the form has a submit button or a single text field.
 
 ## Selected options
 
@@ -366,7 +373,7 @@ The options are native checkboxes and radios, so a `<form>` around them submits 
 </form>
 ```
 
-Each checked option is submitted as its own entry. The `<input>` filtering the options is submitted too if you give it a `name`, so leave that out.
+Each checked option is submitted as its own entry. The `<input>` filtering the options is submitted too if you give it a `name`, so leave that out, unless its text is what you search for, like in [links](#links).
 
 **`required` is not supported** on the checkbox or radio of an option. `<u-listbox>` sets `inert` on it, so the browser can not move focus to it or show its message, and the form is then not submitted, without telling the user why. Validate what is selected yourself instead, i.e. on `submit`.
 
@@ -382,7 +389,7 @@ Each checked option is submitted as its own entry. The `<input>` filtering the o
   - `role="listbox"`, and `aria-multiselectable` from whether the options are checkboxes
   - `tabindex="0"` when it is the element with focus while picking, so without an `<input>` and a `<button>`. With one of them, it has no `tabindex`, and is not focusable
   - `hidden` while no options are showing, as a listbox must have options
-  - `aria-label`, written once from `--sr-selected` when it has a `<button>` or an `<input>`, see [translating texts](#translating-texts). It is not named by them, as they name themselves, and the text of a `<button>` is what is selected. It is not written again when `--sr-selected` changes. Set `aria-label` or `aria-labelledby` yourself to name it differently, or when it has no `<button>` or `<input>`, and `<u-listbox>` leaves it alone
+  - `aria-label`, written once from `--sr-options` when it has a `<button>` or an `<input>`, see [translating texts](#translating-texts). It is not named by them, as they name themselves, and the text of a `<button>` is what is selected. It is not written again when `--sr-options` changes. Set `aria-label` or `aria-labelledby` yourself to name it differently, or when it has no `<button>` or `<input>`, and `<u-listbox>` leaves it alone
 - **DOM interface:** `UHTMLListboxElement` extends [`HTMLElement`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement), and adds nothing to it
 
 **Rendered later:** An `<input>` or `<button>` you render, remove, or point elsewhere after the `<u-listbox>` is set up when it or the `<u-listbox>` gets focus, or when the options change. So is `popover` added to or removed from an element around the `<u-listbox>`.
@@ -410,6 +417,7 @@ Every `<li>` in the list gets a role from `<u-listbox>`, so you do not add them 
 
 - **Attributes:** [all global HTML attributes](https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes) such as `id`, `class`, `data-`
 - **Content:** shown while nothing is selected, inside a `<button>`
+- **Added outside a `<button>`:** `role="listbox"`, `aria-orientation="horizontal"`, and `aria-label` from `--sr-label`, defaulting to "selected", see [translating texts](#translating-texts). Set `aria-label` or `aria-labelledby` yourself to name it differently, i.e. when a page has more than one, and it is left alone
 - **DOM interface:** `UHTMLListboxContentElement` extends [`HTMLElement`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement)
 
 ### `<input>`
@@ -418,10 +426,12 @@ The `<input>` filtering the options is found as described in [the parts](#the-pa
 
 Inputs inside a `<li>` belong to the options, so a `type="hidden"` next to a checkbox is fine there.
 
-- `role="combobox"`, `aria-expanded` and `aria-autocomplete="list"` are added by `<u-listbox>`, along with `autocomplete="off"` and `enterkeyhint="done"`, also over what you have set. Your `aria-controls` is left alone
+- `role="combobox"`, `aria-expanded` and `aria-autocomplete="list"` are added by `<u-listbox>`, along with `autocomplete="off"`, also over what you have set. Your `aria-controls` is left alone
+- `enterkeyhint="done"` is added on an `<input>` inside the popover, as Enter picks there. An `<input>` outside the popover keeps your `enterkeyhint`, i.e. `"search"`, as Enter submits from it
 - `aria-expanded` is `false` while no options are showing, or while the popover is closed, as the `<u-listbox>` it controls is then hidden. An `<input>` in the same popover as the `<u-listbox>` is always expanded, as the listbox is next to it. The `<button>` follows the popover only, as it still shows the [`<output>`](#output)
 - An `<input>` inside the popover is emptied when the popover closes, and dispatches `input`, so it opens unfiltered. An `<input>` outside the popover, or without one, is never emptied
 - Focus is moved to the `<input>` by `<u-listbox>` when its popover opens, so you do not need `autofocus`. An `autofocus` inside the popover is overridden, as the popover is a combobox to the user, and not a dialog
+- With `type="search"`, some browsers, i.e. Chrome and Firefox, empty the `<input>` on Escape while it has text, and do nothing more with that key. The popover then stays open, and closes on the next Escape, also when the `<input>` is outside the popover, where its text otherwise is kept. Use `type="text"` if Escape always should close the popover right away
 
 ## Keyboard
 
@@ -430,10 +440,10 @@ The keys work on the `<input>`, otherwise on the `<button>`, otherwise on the `<
 | Key | What it does |
 | --- | --- |
 | Arrow down and arrow up | Opens the popover, otherwise moves to the next or previous option, and around from the last to the first |
-| Page up and page down | Moves to the first or last option |
-| Home and End | Moves to the first or last option, except in the `<input>`, where they move the caret |
-| Enter | Opens the popover, otherwise picks the active option. It never submits the form |
-| Space | Like Enter, except in the `<input>` while no option is active, where it is text |
+| Page up and page down | Moves to the first or last option. On a closed popover, they are left to the browser, i.e. to scroll |
+| Home and End | Moves to the first or last option, except in the `<input>`, where they move the caret. On a closed popover, they are left to the browser |
+| Enter | Opens the popover, otherwise picks the active option, once per press. In an `<input>` outside the popover, or without one, Enter while no option is active [submits the form](#input-outside-the-popover) instead. Otherwise it never submits |
+| Space | Like Enter, except in the `<input>` while no option is active, where it is text. Only an empty `<input>` opens the popover with it |
 | Escape | Closes the popover. With an `<input>` and an active option, it first moves back to the `<input>` |
 | Tab | Moves focus on, which closes the popover |
 | Typing | Filters in the `<input>`, and opens the popover. Without an `<input>`, it moves to the next option starting with what is typed, like in a native `<select>`, where Space also is text |
@@ -527,7 +537,9 @@ Texts are translated through CSS custom properties. The values must be quoted, a
 
 ```css
 :root {
-  --sr-selected: "selected"; /* After the number of selected options, shown in <u-listboxcontent> inside a button. Also the name of the list of items, and of <u-listbox> when it has a button or an input */
+  --sr-options: "options"; /* The name of <u-listbox> when it has a button or an input */
+  --sr-selected: "selected"; /* After the number of selected options, shown in <u-listboxcontent> inside a button */
+  --sr-label: "selected"; /* The name of <u-listboxcontent> outside a button, unless you set aria-label or aria-labelledby */
   --sr-found: "Navigate left to find"; /* Before the number of selected options */
   --sr-remove: "Press to remove";
   --sr-removed: "Removed"; /* Before the text of an item removed while it is active */

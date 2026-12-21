@@ -19,7 +19,7 @@ export const IS_MAC =
 	/^Mac/i.test(navigator.userAgentData?.platform || navigator.platform);
 
 // Constants for better compression and control
-export const DISPLAY_BLOCK = `:host(:not([hidden],[popover])) { display: block }`;
+export const DISPLAY_BLOCK = `:host(:not([hidden]):not([popover])) { display: block }`;
 export const EVENT_ONCE = { once: true, capture: true, passive: true };
 export const FOCUS_OUTLINE = `outline: 1px dotted; outline: 5px auto Highlight; outline: 5px auto -webkit-focus-ring-color`; // Outline styles in order: fallback, Mozilla, WebKit
 export const LINE_BREAKS = /\s*[\r\n]\s*/g; // A line break and the spaces around it, as an element written over several lines in the markup reads as one space. Spaces on the same line are kept

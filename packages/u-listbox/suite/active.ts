@@ -84,6 +84,7 @@ export const activeTests = ({ render }: SuiteContext) => {
 				await page.keyboard.press("Escape");
 				await page.keyboard.press("Escape");
 				await expectState(page, { open: false });
+				if (!setup.cfg.button) return; // Enter in an input outside the popover submits instead of opening, see keyboard.ts
 				await from.focus();
 				await page.keyboard.press("Enter");
 				await expectState(page, {

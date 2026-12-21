@@ -44,6 +44,7 @@ declare global {
 		__labels: (string | null)[]; // Kept by the u-listboxcontent tests, as the name announcing the last removal is only set for a moment
 		__listbox: UHTMLListboxElement; // Kept by the disconnect test, to connect it again
 		__root: ShadowRoot; // Set by the shadow root tests, as locators can not reach into a closed shadow root
+		__selected: string; // Set by the radio text selection test, as what is selected is gone once the popover closes
 	}
 }
 
@@ -57,7 +58,7 @@ test.describe("axe", () => {
 			"#list-form",
 			input === "outside" ? ["aria-allowed-role"] : [], // Axe does not allow <input> with list and role="combobox" in the same time
 		);
-	// The list is named by --sr-selected when it has a button or an input. Without either, the consumer names it
+	// The list is named by --sr-options when it has a button or an input. Without either, the consumer names it
 	const name = (page: Page) =>
 		page
 			.locator(LIST)
@@ -145,6 +146,12 @@ const popover = (options = COUNTRIES, attrs = "") => `
 	</div>
 	<input id="list-after" aria-label="After">`;
 const POPOVER_DIV = "#list-popover";
+
+// An input outside the popover, which is the <u-listbox> itself
+const outside = (value = "", type = "text") => `
+	<input type="${type}" id="list-input" aria-controls="list" aria-label="Filter" value="${value}">
+	<u-listbox id="list" popover><ul>${COUNTRIES}</ul></u-listbox>
+	<input id="list-after" aria-label="After">`;
 
 // The text of every highlighted match
 const matches = (page: Page) =>
@@ -518,10 +525,10 @@ test.describe("DOM", () => {
 			await expectControl(html === outside ? INPUT : BUTTON);
 		}
 		await expect(page.locator(INPUT)).toHaveAttribute("autocomplete", "off");
-		await expect(page.locator(INPUT)).toHaveAttribute("enterkeyhint", "done");
+		await expect(page.locator(INPUT)).not.toHaveAttribute("enterkeyhint"); // Outside the popover, where Enter submits
 	});
 
-	test("is named by --sr-selected, and not by the label or what is selected in its button", async ({
+	test("is named by --sr-options, and not by the label or what is selected in its button", async ({
 		page,
 	}) => {
 		await mount(
@@ -534,7 +541,7 @@ test.describe("DOM", () => {
 		);
 		await expect(page.locator(BUTTON)).toHaveAttribute("role", "combobox");
 		await expect(page.locator(BUTTON)).toHaveAccessibleName("Choose country");
-		await expect(page.locator(LIST)).toHaveAttribute("aria-label", "selected");
+		await expect(page.locator(LIST)).toHaveAttribute("aria-label", "options");
 		await expectNoAxeViolations(page, "main");
 		await page.locator(BUTTON).click();
 		await expectState(page, { open: true, ...at("Norway") });
@@ -546,7 +553,7 @@ test.describe("DOM", () => {
 	}) => {
 		await mount(
 			page,
-			`<input type="text" id="list-input" aria-controls="list" aria-label="Filter">
+			`<input type="text" id="list-input" aria-controls="list" aria-label="Filter" enterkeyhint="search">
 			<u-listbox popover id="list"><ul>${COUNTRIES}</ul></u-listbox>`,
 		);
 		const input = page.locator(INPUT);
@@ -555,13 +562,13 @@ test.describe("DOM", () => {
 			"aria-expanded",
 			"autocomplete",
 			"aria-autocomplete",
-			"enterkeyhint",
 		];
 
 		await enter(page, OUTSIDE_INPUT);
 		await page.keyboard.press("ArrowDown");
 		await expectState(page, at("Norway"));
 		for (const name of written) await expect(input).toHaveAttribute(name);
+		await expect(input).toHaveAttribute("enterkeyhint", "search"); // The consumer's, as Enter submits from an input outside the popover
 
 		await page.keyboard.press("Escape"); // Back to the input first, as an option is active
 		await page.keyboard.press("Escape");
@@ -572,6 +579,7 @@ test.describe("DOM", () => {
 			el.remove();
 		});
 		for (const name of written) await expect(input).not.toHaveAttribute(name);
+		await expect(input).toHaveAttribute("enterkeyhint", "search");
 		await expect(input).toHaveAttribute("aria-controls", "list"); // The consumer's, linking it again when connected
 		expect(
 			await page.evaluate(
@@ -657,6 +665,22 @@ test.describe("DOM", () => {
 			el.hidden = true;
 		});
 		await expectState(page, { shown: ["Norway", "Poland"] });
+	});
+
+	test("shows and reaches an option with a disabled input, but can not pick it", async ({
+		page,
+	}) => {
+		await mount(page, popover(`${li("Norway", "disabled")}${li("Sweden")}`));
+		await enter(page, POPOVER_INPUT);
+		await page.keyboard.press("ArrowDown");
+		await expectState(page, { shown: ["Norway", "Sweden"], ...at("Norway") });
+		await page.keyboard.press("Enter");
+		await option(page, "Norway").click();
+		await settled(page);
+		await expectState(page, { open: true, checked: [], ...at("Norway") });
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("Enter");
+		await expectState(page, { checked: ["Sweden"], ...at("Sweden") });
 	});
 
 	test("has no active option when the consumer hides the <li> of the active link with data-nofilter", async ({
@@ -916,7 +940,37 @@ test.describe("DOM", () => {
 				await expect(page.locator(ITEMS)).toHaveCount(3);
 			});
 
-			test("is a horizontal listbox named by --sr-selected, and hidden without items", async ({
+			test("is named by --sr-label, unless the consumer has named it", async ({
+				page,
+			}) => {
+				const el = page.locator("#content");
+				const named = (attrs: string, style = "") =>
+					content().replace(
+						'<u-listboxcontent id="content">',
+						`${style}<span id="name">Countries</span><u-listboxcontent id="content" ${attrs}>`,
+					);
+				const names: [string, string | null][] = [
+					[
+						named("", '<style>:root { --sr-label: "Valgte" }</style>'),
+						"Valgte",
+					], // Translated
+					[named('aria-label="Mine"'), "Mine"], // Named by the consumer
+					[named('aria-labelledby="name"'), null], // Already named by aria-labelledby
+					[named('aria-label=" "'), "selected"], // An empty name is no name
+				];
+				for (const [html, name] of names) {
+					await mount(page, html);
+					await expect(page.locator(ITEMS)).toHaveCount(3);
+					if (name !== null)
+						await expect(el).toHaveAttribute("aria-label", name);
+					else {
+						await expect(el).not.toHaveAttribute("aria-label");
+						await expect(el).toHaveAccessibleName("Countries");
+					}
+				}
+			});
+
+			test("is a horizontal listbox named by --sr-label, and hidden without items", async ({
 				page,
 			}) => {
 				const el = page.locator("#content");
@@ -1145,34 +1199,38 @@ test.describe("DOM", () => {
 				});
 			}
 
-			test("swaps ArrowLeft and ArrowRight in right-to-left text", async ({
-				page,
-			}) => {
-				await mount(page, `<div dir="rtl">${content()}</div>`);
-				await expect(page.locator(ITEMS)).toHaveCount(3);
-				const input = page.locator(INPUT);
-				const caret = (at?: number) =>
-					input.evaluate((el: HTMLInputElement, at) => {
-						if (at !== undefined) el.setSelectionRange(at, at);
-						return el.selectionStart;
-					}, at);
+			for (const [how, attrs] of [
+				["dir", 'dir="rtl"'],
+				["CSS", 'style="direction: rtl"'],
+			])
+				test(`swaps ArrowLeft and ArrowRight in right-to-left text, by ${how}`, async ({
+					page,
+				}) => {
+					await mount(page, `<div ${attrs}>${content()}</div>`);
+					await expect(page.locator(ITEMS)).toHaveCount(3);
+					const input = page.locator(INPUT);
+					const caret = (at?: number) =>
+						input.evaluate((el: HTMLInputElement, at) => {
+							if (at !== undefined) el.setSelectionRange(at, at);
+							return el.selectionStart;
+						}, at);
 
-				await input.fill("אבג");
-				await caret(0); // At the start of the text, which is to the right
-				await page.keyboard.press("ArrowLeft"); // Into the text, and not to the items
-				expect(await focus(page)).toBe("list-input");
-				expect(await caret()).toBe(1);
-				await caret(0);
-				await page.keyboard.press("ArrowRight"); // Towards the items
-				expect(await focus(page)).toBe("Poland"); // The last item
-				await page.keyboard.press("ArrowRight");
-				expect(await focus(page)).toBe("Sweden");
-				await page.keyboard.press("ArrowLeft");
-				expect(await focus(page)).toBe("Poland");
-				await page.keyboard.press("ArrowLeft"); // Releases from the last item
-				expect(await focus(page)).toBe("list-input");
-				expect(await caret()).toBe(0); // The key is not also moving the caret
-			});
+					await input.fill("אבג");
+					await caret(0); // At the start of the text, which is to the right
+					await page.keyboard.press("ArrowLeft"); // Into the text, and not to the items
+					expect(await focus(page)).toBe("list-input");
+					expect(await caret()).toBe(1);
+					await caret(0);
+					await page.keyboard.press("ArrowRight"); // Towards the items
+					expect(await focus(page)).toBe("Poland"); // The last item
+					await page.keyboard.press("ArrowRight");
+					expect(await focus(page)).toBe("Sweden");
+					await page.keyboard.press("ArrowLeft");
+					expect(await focus(page)).toBe("Poland");
+					await page.keyboard.press("ArrowLeft"); // Releases from the last item
+					expect(await focus(page)).toBe("list-input");
+					expect(await caret()).toBe(0); // The key is not also moving the caret
+				});
 
 			test("makes no item a tab stop, as the trigger leads to them", async ({
 				page,
@@ -1625,7 +1683,14 @@ test.describe("DOM", () => {
 				await expect(
 					page.locator("#list-button span span #inside"),
 				).toHaveCount(1);
-				for (const name of ["role", "tabindex", "hidden", "data-count"])
+				for (const name of [
+					"role",
+					"tabindex",
+					"hidden",
+					"data-count",
+					"aria-label",
+					"aria-orientation",
+				])
 					await expect(inside).not.toHaveAttribute(name); // Not on its own, as it is in the button
 
 				await check(page, 1, true);
@@ -1995,7 +2060,7 @@ test.describe("DOM", () => {
 						.evaluateAll((els) => els.map((el) => el.getAttribute("tabindex"))),
 				).toEqual(["-1", "-1", "-1"]);
 				await expect(el).toHaveAttribute("role", "listbox");
-				await expect(el).toHaveAttribute("aria-label", "selected"); // From --sr-selected, replacing the name of the consumer
+				await expect(el).toHaveAttribute("aria-label", "Filters"); // The name of the consumer is kept
 				await expect(el).toHaveAttribute("tabindex", "0");
 				await expect(page.locator("#content [slot]")).toHaveCount(0); // Renders nothing
 				await expectNoAxeViolations(page, "main");
@@ -2043,7 +2108,7 @@ test.describe("DOM", () => {
 				]); // Through the item becoming active
 				await expect
 					.poll(() => labels(page))
-					.toEqual(["Removed One, selected", "selected"]); // Through the name of the element itself, as no item is left to announce it, and restored after a moment
+					.toEqual(["Removed One, Filters", "Filters"]); // Through the name of the element itself, which the consumer has set, as no item is left to announce it, and restored after a moment
 				expect(await spoken()).toEqual([]); // Not through the live region
 
 				await page.evaluate(() =>
@@ -2335,6 +2400,103 @@ test.describe("DOM", () => {
 			});
 		});
 
+	test("moves focus back to the input by a press on the padding of the <u-listbox>", async ({
+		page,
+	}) => {
+		await mount(page, popover(COUNTRIES, 'style="padding: 30px"'));
+		await enter(page, POPOVER_INPUT);
+		await page.keyboard.press("ArrowDown");
+		await expectState(page, at("Norway"));
+
+		const box = await page.locator(LISTBOX).boundingBox();
+		if (!box) throw new Error("The listbox is not rendered");
+		await page.mouse.click(box.x + 8, box.y + 8); // On the <u-listbox> itself, which is no control to open from
+		await settled(page);
+		await expectState(page, {
+			open: true,
+			focus: "input", // Not left on <body>, where keys do nothing
+			checked: [],
+			...at("Norway"),
+		});
+		await page.keyboard.press("ArrowDown");
+		await expectState(page, at("Sweden")); // Continues from where it was
+	});
+
+	test("picks by a press on a <label> while the text in the input is selected", async ({
+		page,
+	}) => {
+		await mount(page, outside("o"));
+		const input = page.locator(INPUT);
+		await input.click();
+		await expectState(page, { open: true, focus: "input" });
+		await input.evaluate((el: HTMLInputElement) => el.select()); // Like Tab into an input with text does. Focus on the input restores it, and Chromium does not click from a <label> while text is selected
+
+		for (const checked of [["Norway"], ["Norway", "Poland"]]) {
+			await option(page, checked[checked.length - 1])
+				.locator("label")
+				.click();
+			await expectState(page, { open: true, focus: "input", checked });
+		}
+		expect(
+			await input.evaluate((el: HTMLInputElement) => [
+				el.selectionStart,
+				el.selectionEnd,
+			]),
+		).toEqual([0, 1]); // The text is still selected
+	});
+
+	for (const [name, select] of [
+		["the input", "#list-input"],
+		["the page", "#elsewhere"],
+	]) {
+		test(`picks and moves focus back to the input by a press on an option that can not be selected, while text in ${name} is selected`, async ({
+			page,
+		}) => {
+			await mount(
+				page,
+				`<style>u-listbox li { user-select: none; -webkit-user-select: none }</style>
+				<p id="elsewhere">Some text</p>${outside("o")}`,
+			);
+			const input = page.locator(INPUT);
+			await input.click();
+			await expectState(page, { open: true, focus: "input" });
+			await page.evaluate((selector) => {
+				const el = document.querySelector(selector);
+				if (el instanceof HTMLInputElement) el.select();
+				else getSelection()?.selectAllChildren(el as Node);
+			}, select); // A selection outside the <u-listbox>, which the press on an option without selectable text keeps
+
+			await option(page, "Poland").locator("label").click();
+			await expectState(page, {
+				open: true,
+				focus: "input",
+				checked: ["Poland"],
+			});
+		});
+	}
+
+	test("leaves Escape in a search input with text to the browser, which can empty it before closing", async ({
+		page,
+		browserName,
+	}) => {
+		await mount(page, outside("o", "search"));
+		await page.locator(INPUT).click();
+		await expectState(page, { open: true, focus: "input", value: "o" });
+
+		await page.keyboard.press("Escape");
+		await settled(page);
+		const emptied = (await page.locator(INPUT).inputValue()) === "";
+		if (browserName !== "webkit") expect(emptied).toBe(true); // Chromium and Firefox empty a search input with text on Escape, and do nothing more
+		await expectState(page, { open: emptied, focus: "input" }); // Otherwise closed, with the text kept, as <u-listbox> never empties an input outside
+
+		await page.keyboard.press("Escape");
+		await expectState(page, {
+			open: false,
+			focus: "input",
+			value: emptied ? "" : "o",
+		});
+	});
+
 	test("lets text in an option be selected, and leaves focus on the option until a key", async ({
 		page,
 	}) => {
@@ -2362,6 +2524,42 @@ test.describe("DOM", () => {
 		});
 		await page.keyboard.press("ArrowUp");
 		await expectState(page, { focus: "input", ...at("Sweden") }); // A key moves focus back to the input
+	});
+
+	test("keeps the popover open when a press selecting text in a radio does not pick it", async ({
+		page,
+	}) => {
+		const radios = ["Norway", "Sweden", "Poland"].map((text) =>
+			li(text, "", "radio"),
+		);
+		await mount(page, popover(radios.join("")));
+		await enter(page, POPOVER_INPUT);
+		await page.evaluate(() =>
+			addEventListener(
+				"click",
+				() => (window.__selected = `${getSelection()}`),
+				{
+					capture: true,
+					once: true,
+				},
+			),
+		); // What is selected by the time of the click, as closing the popover hides it
+
+		const box = await option(page, "Poland").locator("label").boundingBox();
+		if (!box) throw new Error("The option is not rendered");
+		const y = box.y + box.height / 2;
+		await page.mouse.move(box.x + box.width - 1, y); // From the end of the text and back over it
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width / 2, y, { steps: 5 });
+		await page.mouse.up();
+		await settled(page);
+		expect(await page.evaluate(() => window.__selected)).not.toBe("");
+
+		const picked = await option(page, "Poland").locator("input").isChecked(); // Left to the browser, as only WebKit checks from a <label> text was selected in
+		await expectState(page, {
+			open: !picked, // Only closed by the pick, and not by the press alone
+			checked: picked ? ["Poland"] : [],
+		});
 	});
 
 	test("follows a popover opened before it was defined", async ({ page }) => {
@@ -2447,6 +2645,23 @@ test.describe("DOM", () => {
 			});
 			await page.keyboard.press("ArrowDown");
 			await expectState(page, { focus: "input", ...at("Poland") }); // Continues from the tapped option
+		});
+
+		test("picks the option that is tapped while the text in the input is selected", async ({
+			page,
+		}) => {
+			await mount(page, outside("o"));
+			const input = page.locator(INPUT);
+			await input.tap();
+			await expectState(page, { open: true, focus: "input" });
+			await input.evaluate((el: HTMLInputElement) => el.select()); // Focus stays in the input by touch, and Chromium does not click from a <label> while text is selected
+			await option(page, "Norway").locator("label").tap();
+			await settled(page);
+			await expectState(page, {
+				open: true,
+				focus: "input",
+				checked: ["Norway"], // Once, and not also by the <label>
+			});
 		});
 
 		test("leaves a tap outside the <u-listbox> to the browser", async ({
@@ -2710,7 +2925,7 @@ test.describe("DOM", () => {
 			<u-listbox id="list"><div id="scroll"><ul>${COUNTRIES}${group("Central", li("Germany"))}</ul></div></u-listbox></main>`,
 		);
 		await expect(page.locator(LIST)).toHaveAttribute("role", "listbox");
-		await expect(page.locator(LIST)).toHaveAttribute("aria-label", "selected");
+		await expect(page.locator(LIST)).toHaveAttribute("aria-label", "options");
 		await expect(page.locator("#scroll")).not.toHaveAttribute("role"); // Left alone
 		await expect(page.locator("#scroll > ul")).toHaveAttribute("role", "none");
 		await expect(page.locator("#scroll li ul")).toHaveAttribute(
@@ -2796,6 +3011,36 @@ test.describe("DOM", () => {
 		});
 	});
 
+	test("submits from an input outside the popover, but never from the button next to it", async ({
+		page,
+	}) => {
+		await mount(
+			page,
+			`<form>
+				<button type="button" id="list-button" popovertarget="list" aria-controls="list" aria-label="Show all">▾</button>
+				<input type="text" id="list-input" aria-controls="list" aria-label="Filter">
+				<u-listbox popover id="list"><ul>${COUNTRIES}</ul></u-listbox>
+			</form>`,
+		);
+		await page.evaluate(() => {
+			document.body.dataset.submits = "0";
+			document.addEventListener("submit", (event) => {
+				event.preventDefault();
+				document.body.dataset.submits = `${Number(document.body.dataset.submits) + 1}`;
+			});
+		});
+		const submits = () => page.locator("body").getAttribute("data-submits");
+		await page.locator(BUTTON).focus();
+		await page.keyboard.press("Enter");
+		await expectState(page, { open: true, focus: "input", ...at("Norway") }); // Opens on an option, and moves focus to the input
+		expect(await submits()).toBe("0");
+		await page.keyboard.press("Escape"); // Back to the input, with no option active
+		await expectState(page, { open: true, focus: "input", ...NONE });
+		await page.keyboard.press("Enter");
+		await expectState(page, { open: false, focus: "input" });
+		expect(await submits()).toBe("1");
+	});
+
 	test("closes on Escape without closing a modal dialog around it", async ({
 		page,
 	}) => {
@@ -2838,18 +3083,18 @@ test.describe("DOM", () => {
 		await expectState(page, { open: false, focus: "button" }); // Also in Safari, which does not focus a button on a press
 	});
 
-	test("names itself by --sr-selected when it has a control, unless the consumer has named it", async ({
+	test("names itself by --sr-options when it has a control, unless the consumer has named it", async ({
 		page,
 	}) => {
 		const list = page.locator(LIST);
 		const label = (id: string, text: string) =>
 			`<label for="list-${id}">${text}</label>`;
 		const names: [string, string | null][] = [
-			[popover(), "selected"], // Not "Filter" or "Choose" from the controls, which name themselves
-			[`${label("input", "Search")}${popover()}`, "selected"], // Not the <label> of a control either
-			[popover().replace(/<button.*?<\/button>/, ""), "selected"], // Also with only an input
+			[popover(), "options"], // Not "Filter" or "Choose" from the controls, which name themselves
+			[`${label("input", "Search")}${popover()}`, "options"], // Not the <label> of a control either
+			[popover().replace(/<button.*?<\/button>/, ""), "options"], // Also with only an input
 			[
-				`<style>u-listbox { --sr-selected: "Countries" }</style>${popover()}`,
+				`<style>u-listbox { --sr-options: "Countries" }</style>${popover()}`,
 				"Countries",
 			], // Translated
 			[`<u-listbox id="list"><ul>${COUNTRIES}</ul></u-listbox>`, null], // No control, so left to the consumer, as the listbox itself is then the tab stop
@@ -3036,6 +3281,9 @@ test.describe("DOM", () => {
 			await expect(
 				page.locator("#list [role='option']:not([hidden])"),
 			).toHaveCount(1);
+
+			await page.locator(`${LIST} label:visible`).click(); // Picks by the checkbox, and not by the hidden input before it
+			await expectState(page, { checked: ["Sweden"], selected: ["Sweden"] });
 		});
 	}
 

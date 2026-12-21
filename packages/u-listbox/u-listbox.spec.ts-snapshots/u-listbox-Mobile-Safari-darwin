@@ -2,7 +2,7 @@
 	<button type="button" id="list-button" popovertarget="list-popover" aria-controls="list" aria-haspopup="listbox" aria-expanded="false" role="combobox">Choose</button>
 	<div id="list-popover" popover="">
 		<input type="text" id="list-input" aria-controls="list" aria-label="Filter" aria-haspopup="listbox" aria-expanded="true" role="combobox" aria-autocomplete="list" enterkeyhint="done" autocomplete="off">
-		<u-listbox id="list" aria-multiselectable="true" role="listbox" aria-label="selected"><ul role="none">
+		<u-listbox id="list" aria-multiselectable="true" role="listbox" aria-label="options"><ul role="none">
 			<li aria-selected="true" role="option" tabindex="-1"><label><input type="checkbox" name="list" value="Norway" checked="" inert="" tabindex="-1">Norway</label></li>
 			<li role="none"><strong id=":strong1" aria-hidden="true">Central Europe</strong><ul aria-labelledby=":strong1" role="group"><li aria-selected="false" role="option" tabindex="-1"><label><input type="checkbox" name="list" value="Poland" inert="" tabindex="-1">Poland</label></li></ul></li>
 			<li role="none"><a href="#sweden" aria-selected="false" role="option" tabindex="-1">Sweden</a></li></ul></u-listbox>

@@ -28,7 +28,7 @@ export const setupTests = ({ render }: SuiteContext) => {
 					"none",
 				); // The <u-listbox> is the listbox
 				if (cfg.button || cfg.input)
-					await expect(list).toHaveAttribute("aria-label", "selected"); // From --sr-selected, as a control names itself, and the listbox is named apart from it
+					await expect(list).toHaveAttribute("aria-label", "options"); // From --sr-options, as a control names itself, and the listbox is named apart from it
 				else await expect(list).not.toHaveAttribute("aria-label"); // Without a control there is no name to write, so the consumer names the list
 				if (owner === "list")
 					await expect(list).toHaveAttribute("tabindex", "0");
@@ -74,10 +74,16 @@ export const setupTests = ({ render }: SuiteContext) => {
 						"autocomplete",
 						"off",
 					);
-					await expect(page.locator(INPUT)).toHaveAttribute(
-						"enterkeyhint",
-						"done",
-					);
+					const inside = cfg.input === "inside" && cfg.popover; // Enter picks there, while it submits from an input outside the popover, or without one
+					if (inside)
+						await expect(page.locator(INPUT)).toHaveAttribute(
+							"enterkeyhint",
+							"done",
+						);
+					else
+						await expect(page.locator(INPUT)).not.toHaveAttribute(
+							"enterkeyhint",
+						);
 					await expect(page.locator(INPUT)).toHaveAttribute(
 						"aria-autocomplete",
 						"list",

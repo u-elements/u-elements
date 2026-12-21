@@ -102,7 +102,8 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 		}
 
 		for (const setup of [POPOVER_INPUT, INLINE_INPUT, OUTSIDE_INPUT]) {
-			test(`does nothing with Enter while no option is active, keeping the popover open (${setup.name})`, async ({
+			const inside = setup === POPOVER_INPUT; // The input of INLINE_INPUT has no popover, so it is a field of its own like OUTSIDE_INPUT
+			test(`${inside ? "does nothing with Enter, keeping the popover open," : "submits on Enter, and closes the popover,"} while no option is active (${setup.name})`, async ({
 				page,
 			}) => {
 				await render(page, setup.cfg);
@@ -114,41 +115,75 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 				await page.keyboard.press("Enter");
 				await settled(page);
 				await expectState(page, {
-					open: true,
+					open: !setup.cfg.popover || inside,
 					focus: "input",
-					value: "e",
+					value: "e", // Not emptied, also when the popover closes, as the text is the user's
 					checked: [],
 					...NONE,
 				});
 				expect(await logged(page, "change")).toEqual([]);
-				expect(await logged(page, "submit")).toEqual([]);
+				expect(await logged(page, "submit")).toEqual(inside ? [] : [""]);
 			});
 		}
 
-		test("does nothing with Enter while no options are showing, without submitting", async ({
+		test("submits on Enter in an input outside the popover while no option is active, also with no options showing, and closes", async ({
 			page,
 		}) => {
 			await render(page, OUTSIDE_INPUT.cfg);
 			await resetLog(page, "submit");
 			await enter(page, OUTSIDE_INPUT);
-
 			await page.keyboard.type("zz");
 			await expectState(page, { shown: [], ...NONE });
 			await page.keyboard.press("Enter");
+			await expectState(page, { open: false, focus: "input", value: "zz" }); // Not emptied, as the text is the user's
+			expect(await logged(page, "submit")).toEqual([""]);
+
+			await page.keyboard.press("Enter"); // Also on a closed popover, which it then does not open
 			await settled(page);
-			await expectState(page, { open: true, value: "zz", checked: [] });
-			expect(await logged(page, "submit")).toEqual([]);
+			await expectState(page, { open: false, focus: "input" });
+			expect(await logged(page, "submit")).toEqual(["", ""]);
+		});
+
+		test("picks with Enter on an active option in an input outside the popover, without submitting", async ({
+			page,
+		}) => {
+			await render(page, OUTSIDE_INPUT.cfg);
+			await resetLog(page, "submit");
+			await enter(page, OUTSIDE_INPUT);
+			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("Enter");
+			await expectState(page, { open: true, checked: ["no"], ...at("Norway") });
+			await page.keyboard.press("Escape"); // Back to the input, with no option active
+			await expectState(page, { open: true, ...NONE });
+			await page.keyboard.press("Enter");
+			await expectState(page, { open: false, checked: ["no"] });
+			expect(await logged(page, "submit")).toEqual([""]); // Only the last press
+		});
+
+		test("submits once with Enter held down in an input outside the popover", async ({
+			page,
+		}) => {
+			await render(page, OUTSIDE_INPUT.cfg);
+			await resetLog(page, "submit");
+			await enter(page, OUTSIDE_INPUT);
+			await page.keyboard.down("Enter");
+			await page.keyboard.down("Enter"); // Repeats while held down
+			await page.keyboard.down("Enter");
+			await page.keyboard.up("Enter");
+			await settled(page);
+			await expectState(page, { open: false, focus: "input", ...NONE });
+			expect(await logged(page, "submit")).toEqual([""]);
 		});
 
 		test("opens once with Enter held down, without picking or submitting", async ({
 			page,
 		}) => {
-			await render(page, OUTSIDE_INPUT.cfg);
+			await render(page, POPOVER.cfg);
 			await resetLog(page, "change");
 			await resetLog(page, "submit");
-			await enter(page, OUTSIDE_INPUT);
+			await enter(page, POPOVER);
 			await page.keyboard.press("Escape");
-			await expectState(page, { open: false, focus: "input", ...NONE });
+			await expectState(page, { open: false, focus: "button", ...NONE });
 			await page.keyboard.down("Enter");
 			await expectState(page, { open: true, ...at("Norway") });
 			await page.keyboard.down("Enter"); // Repeats while held down
@@ -157,13 +192,40 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			await settled(page);
 			await expectState(page, {
 				open: true,
-				focus: "input",
+				focus: "button",
 				checked: [],
 				...at("Norway"),
 			});
 			expect(await logged(page, "change")).toEqual([]);
 			expect(await logged(page, "submit")).toEqual([]);
 		});
+
+		for (const setup of [POPOVER, OUTSIDE_INPUT]) {
+			test(`leaves keys that only move to the browser on a closed popover (${setup.name})`, async ({
+				page,
+			}) => {
+				await render(page, setup.cfg);
+				await enter(page, setup);
+				await page.keyboard.press("Escape");
+				await expectState(page, { open: false, focus: setup.owner, ...NONE });
+				const keys = ["PageDown", "PageUp", "Home", "End"];
+				const prevented = await page.evaluate((keys) => {
+					const el = document.activeElement as HTMLElement;
+					return keys.map((key) => {
+						const event = new KeyboardEvent("keydown", {
+							key,
+							bubbles: true,
+							cancelable: true,
+						});
+						el.dispatchEvent(event);
+						return event.defaultPrevented;
+					});
+				}, keys); // Dispatched, as a real key would scroll the page or move the caret, which differs between browsers
+				expect(prevented).toEqual([false, false, false, false]);
+				await settled(page);
+				await expectState(page, { open: false, focus: setup.owner, ...NONE });
+			});
+		}
 
 		for (const setup of [POPOVER, INLINE]) {
 			test(`picks with Space, without scrolling the page (${setup.name})`, async ({
@@ -180,6 +242,49 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 				expect(await page.evaluate(() => window.scrollY)).toBe(0);
 			});
 		}
+
+		for (const setup of [POPOVER, INLINE]) {
+			test(`picks with Space, once per press (${setup.name})`, async ({
+				page,
+			}) => {
+				await render(page, setup.cfg);
+				await resetLog(page, "change");
+				await enter(page, setup);
+				await page.keyboard.down("Space");
+				await page.keyboard.down("Space"); // Repeats while held down
+				await page.keyboard.down("Space");
+				await page.keyboard.up("Space");
+				await settled(page);
+				await expectState(page, {
+					open: true,
+					focus: setup.owner,
+					checked: ["no"],
+				});
+				expect(await logged(page, "change")).toEqual(["no"]);
+			});
+		}
+
+		test("picks a radio once with Space held down, and stays closed", async ({
+			page,
+		}) => {
+			await render(page, { ...POPOVER.cfg, type: "radio" });
+			await resetLog(page, "change");
+			await enter(page, POPOVER);
+			await page.keyboard.down("Space");
+			await expectState(page, { open: false, checked: ["no"] });
+			await page.keyboard.down("Space"); // Repeats while held down, which neither opens nor picks
+			await settled(page);
+			await expectState(page, { open: false, ...NONE });
+			await page.keyboard.up("Space");
+			await settled(page);
+			await expectState(page, {
+				open: false,
+				focus: "button",
+				checked: ["no"],
+				...NONE,
+			});
+			expect(await logged(page, "change")).toEqual(["no"]);
+		});
 
 		test("types Space in an input while no option is active, and picks with it while one is", async ({
 			page,
@@ -217,6 +322,24 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			});
 			await page.keyboard.press("Space");
 			await expectState(page, { value: "", checked: ["no"], ...at("Norway") });
+		});
+
+		test("types Space in a closed input with text, and opens with no option active", async ({
+			page,
+		}) => {
+			await render(page, { ...OUTSIDE_INPUT.cfg, value: "o" });
+			const input = page.locator(INPUT);
+			await input.focus();
+			await input.evaluate((el: HTMLInputElement) =>
+				el.setSelectionRange(1, 1),
+			); // After the text
+			await page.keyboard.press("Space"); // Is text, and opens like any other character, as only an empty input opens on an option
+			await expectState(page, {
+				open: true,
+				value: "o ",
+				checked: [],
+				...NONE,
+			});
 		});
 
 		test("leaves no option active with Escape in an input, and closes on the next press", async ({
@@ -295,7 +418,7 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			}
 		});
 
-		test("opens a closed popover from its input with Enter, an arrow or a change of text only", async ({
+		test("opens a closed popover from its input with an arrow or a change of text only", async ({
 			page,
 		}) => {
 			await render(page, { ...OUTSIDE_INPUT.cfg, value: "o" });
@@ -315,7 +438,6 @@ export const keyboardTests = ({ render }: SuiteContext) => {
 			for (const [key, text] of [
 				["ArrowDown", "Norway"],
 				["ArrowUp", "Poland"], // The last option showing
-				["Enter", "Norway"], // The first option showing, as nothing is selected
 			]) {
 				await page.keyboard.press(key);
 				await expectState(page, {

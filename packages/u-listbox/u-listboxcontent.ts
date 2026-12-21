@@ -16,11 +16,11 @@ const X = 'var(--x, "\\00D7")';
 export const UHTMLListboxContentStyle = `
 :host(:not([hidden])) { display: inline-flex; flex-wrap: wrap; gap: .5ch }
 :host([data-count])::before { content: var(--_count); --_count: attr(data-count) ' ' var(--sr-selected, "selected") }
-:host([data-count][data-bridge])::before { content: var(--_count) / var(--sr-found, "Navigate left to find") ' ' attr(data-count) ' ' var(--sr-selected, "selected") }
+:host([data-count][data-bridge])::before { content: var(--_count); content: var(--_count) / var(--sr-found, "Navigate left to find") ' ' attr(data-count) ' ' var(--sr-selected, "selected") }
 ::slotted([role="option"]) { cursor: pointer; display: inline-block }
 ::slotted([role="option"])::after { margin-inline: .5ch; content: ${X}; content: ${X} / ', ' var(--sr-remove, 'Press to remove') }
 :host([aria-readonly="true"]) ::slotted([role="option"]) { cursor: auto }
-:host([aria-readonly="true"]) ::slotted([role="option"])::after { content: none }`;
+:host([aria-readonly="true"]) ::slotted([role="option"])::after { content: none }`; // The text after "/" is the alternative text, read by screen readers instead of what is shown
 
 export const UHTMLListboxContentShadowRoot = declarativeShadowRoot(
 	UHTMLListboxContentStyle,
@@ -37,7 +37,6 @@ export class UHTMLListboxContentElement extends UHTMLElement {
 	_button?: HTMLButtonElement | null;
 	_dynamic: HTMLSlotElement;
 	_manual: HTMLSlotElement;
-	_root?: Document | ShadowRoot;
 	_unbind?: [ReturnType<typeof onMutation>, ...(() => void)[]]; // Using underscore instead of private fields for backwards compatibility
 
 	constructor() {
@@ -47,38 +46,38 @@ export class UHTMLListboxContentElement extends UHTMLElement {
 		this._dynamic = shadow.appendChild(tag("slot", { name: SLOT }));
 	}
 	connectedCallback() {
-		const button = this.closest("button");
-		this._root = getRoot(this);
-		this._button = button;
+		const btn = this.closest("button");
+		this._button = btn;
 		this._unbind = [
 			onMutation(this, render, { childList: true }),
-			on(this._root, `${EVENT_KEY} ${EVENT_SYNC}`, this, true),
-			on(this, button ? "" : "click focus blur keydown mousedown", this, true),
+			on(getRoot(this), `${EVENT_KEY} ${EVENT_SYNC}`, this, true),
+			on(this, btn ? "" : "click focus blur keydown mousedown", this, true),
 		];
-		prop(this, "ariaLabel", button ? null : srText(this, "selected"));
-		prop(this, "ariaOrientation", button ? null : "horizontal");
-		prop(this, "role", button ? null : "listbox");
+		if (!(attr(this, "aria-label") || attr(this, "aria-labelledby"))?.trim())
+			prop(this, "ariaLabel", btn ? null : srText(this, "label", "selected"));
+		prop(this, "ariaOrientation", btn ? null : "horizontal");
+		prop(this, "role", btn ? null : "listbox");
 		afterRender(() => render(this)); // Once more, as its trigger can be connected after it, while its <u-listbox> is already rendered and syncs no more
 	}
 	disconnectedCallback() {
 		this._announce?.();
 		this._unbind?.map((off) => off());
-		this._unbind = this._root = this._button = this._announce = undefined;
+		this._unbind = this._button = this._announce = undefined;
 	}
 	handleEvent(e: Event) {
 		if (e.defaultPrevented) return;
 		if (e.type === "blur") onBlur(this);
 		if (e.type === "click") onClick(this, e as MouseEvent);
 		if (e.type === "focus") onFocus(this, e);
-		if (e.type === "keydown") onKeyDown(this, e as KeyboardEvent);
 		if (e.type === "mousedown") onMouseDown(this, e as MouseEvent);
-		if (e.type === EVENT_KEY) onKeyDown(this, e as KeyboardEvent);
 		if (e.type === EVENT_SYNC && getListbox(this) === e.target) render(this);
+		if (e.type === EVENT_KEY || e.type === "keydown")
+			onKeyDown(this, e as KeyboardEvent);
 	}
 }
 
 const render = (me: UHTMLListboxContentElement, r?: MutationRecord[]) => {
-	if (!me._root) return; // Not connected
+	if (!me.isConnected) return; // Not connected
 	const btn = me._button;
 	const listbox = getListbox(me);
 	const checked = listbox?.querySelectorAll(CHECKED) || [];
@@ -132,7 +131,7 @@ const onRemoved = (me: UHTMLListboxContentElement, r: MutationRecord) => {
 	if (move) return syncActive(host, move); // Item might be just moved
 
 	const nextItem = getNear(-1, r) || getNear(1, r);
-	const nextFocus = nextItem || (host !== me && me.nextElementSibling) || me;
+	const nextFocus = nextItem || getTrigger(me);
 	const nextLabel = attr(nextFocus, "aria-label");
 	const tempLabel = `${srText(me, "removed", "Removed")} ${getText(removed)}, ${nextLabel || getText(nextFocus)}${nextItem ? `, ${srText(me, "remove", "Press to remove")}` : ""}`;
 	const timer = setTimeout(() => me._announce?.(), 300);
@@ -140,6 +139,7 @@ const onRemoved = (me: UHTMLListboxContentElement, r: MutationRecord) => {
 	me._announce = () => {
 		clearTimeout(timer);
 		attr(nextFocus, "aria-label", nextLabel);
+		me._announce = undefined;
 	};
 	attr(nextFocus, "aria-label", tempLabel);
 	return syncActive(host, nextItem);
@@ -159,9 +159,8 @@ const onFocus = (me: UHTMLListboxContentElement, e: Event) => {
 const onMouseDown = (me: UHTMLListboxContentElement, e: MouseEvent) => {
 	e.preventDefault(); // Focus never moves to the item
 	const host = getListbox(me) || me;
-	const source = ((host !== me && me.nextElementSibling) as HTMLElement) || me;
 	const item = (e.target as Element)?.closest?.('[role="option"]');
-	if (!isTouch() && !isSource(host, getFocused(me))) source.focus();
+	if (!isTouch() && !isSource(host, getFocused(me))) getTrigger(me).focus();
 	if (item) syncActive(host, item);
 };
 
@@ -182,13 +181,15 @@ const onKeyDown = (me: UHTMLListboxContentElement, e: KeyboardEvent) => {
 	if (e.type === EVENT_KEY && e.target !== listbox) return; // Key from another <u-listbox>
 
 	const arrows = ["ArrowLeft", "ArrowRight"];
-	const [prev, next] = me.matches(":dir(rtl)") ? arrows.reverse() : arrows; // Arrows follow the direction the items are laid out in
+	const rtl =
+		arrows.includes(e.key) && window.getComputedStyle(me).direction === "rtl"; // Only read on the arrows it swaps, as the computed style can force a style recalculation
+	const [prev, next] = rtl ? arrows.reverse() : arrows; // Arrows follow the direction the items are laid out in, from the dir attribute or CSS
 	const slot = me._dynamic.hidden ? me._manual : me._dynamic;
 	const items = slot.assignedElements() as HTMLElement[];
 	const idx = items.findIndex(isActive);
 	const end = items.length - 1;
 	const moves: Record<string, number> = {
-		[prev]: idx > 0 ? idx - 1 : idx && end, // From the trigger to the last item, otherwise staying on the first
+		[prev]: idx < 0 ? end : Math.max(0, idx - 1), // From the trigger to the last item, otherwise staying on the first
 		...(listbox && items[idx] ? { Escape: -1 } : null), // TODO CHECK WITH KRISTOFFER
 		...(listbox && idx < 0
 			? null
@@ -196,7 +197,7 @@ const onKeyDown = (me: UHTMLListboxContentElement, e: KeyboardEvent) => {
 	};
 
 	if (e.type === "keydown" && e.target !== me) {
-		(((listbox && me.nextElementSibling) as HTMLElement) || me).focus(); // An item had focus, i.e. from a screen reader, so focus moves back to the host
+		getTrigger(me).focus(); // An item had focus, i.e. from a screen reader, so focus moves back to the host
 		syncActive(listbox || me, items[idx]); // Still active, as focus on the host starts over
 	}
 
@@ -208,6 +209,9 @@ const onKeyDown = (me: UHTMLListboxContentElement, e: KeyboardEvent) => {
 
 const getValue = (input: HTMLInputElement) =>
 	attr(input, "value") || getText(input.labels?.[0]);
+
+const getTrigger = (me: UHTMLListboxContentElement) =>
+	((getListbox(me) && me.nextElementSibling) as HTMLElement) || me; // What has focus while an item is active
 
 const getListbox = (me: UHTMLListboxContentElement) => {
 	const el = getControl(me._button || me.nextElementSibling); // Not by role="combobox", as <u-listbox> only sets up a late trigger when it renders or gets focus
@@ -254,7 +258,8 @@ const getData = (input: HTMLInputElement) => {
  * - Content inside a button, with another <u-listboxcontent> directly before the button: it has data-bridge, and only shows the number,
  *   also when one option is selected, as the items are already shown before the button. Screen readers are then also told to navigate left to find them
  * - Content elsewhere: a <data role="option"> for each selected option, shown as an item, and the element itself is then the role="listbox",
- *   with aria-orientation="horizontal", and named by aria-label from --sr-selected, defaulting to "selected". The name is written on connect, replacing an aria-label of the consumer.
+ *   with aria-orientation="horizontal", and named by aria-label from --sr-label, defaulting to "selected". The name is written on connect, and left alone when the consumer has set a non-empty aria-label or aria-labelledby.
+ *   NOTE: The name intentionally goes stale: once written, it does not follow --sr-label when it changes
  *   With a selected radio, the element has aria-readonly="true", and its item has no remove symbol and is never removed by a click or a key:
  *   a radio can not be unchecked by a click, and no event tells a framework that it was unchecked, so its state would not follow.
  *   On the element, as aria-readonly is not allowed on an option.
@@ -271,7 +276,7 @@ const getData = (input: HTMLInputElement) => {
  *   as a screen reader only reads aria-activedescendant there. So the items before the button are reached from the input inside the popover, and the items before the input inside are reached from the button.
  *   When focus has to move to a host, it moves to the trigger the element is directly before: its <button> or its <input>
  * - Without a <u-listbox>, the element is its own host, with tabindex="0"
- * - Content inside a button has no items, and no host, and neither role, aria-label nor aria-orientation
+ * - Content inside a button has no items, and no host, and neither role nor aria-orientation. It writes no aria-label, and removes none written before, unless the consumer has named it
  * - The active item has data-activedescendant, for styling, and an id, so the host can point to it. Every item has tabindex="-1", so it is no tab stop
  * - Which item is active is read from data-activedescendant on the items, and nothing is kept on the element
  *
@@ -289,7 +294,8 @@ const getData = (input: HTMLInputElement) => {
  * - Escape on an active item of a trigger: only release the trigger. The key is prevented, so the popover stays open, and closes on the next press
  * - Any other key on an active item of a trigger, i.e. ArrowUp, ArrowDown or a character: release the trigger, and leave the key to <u-listbox>,
  *   so it opens, moves into the options, or the character lands in the input or starts typeahead. On its own host, other keys are left alone
- * - With direction: rtl on the element, ArrowLeft and ArrowRight are swapped, as the items are then laid out from the right, with the trigger to the left of them
+ * - With direction: rtl on the element, ArrowLeft and ArrowRight are swapped, as the items are then laid out from the right, with the trigger to the left of them.
+ *   Read from the computed style, so both the dir attribute and CSS count, and only on ArrowLeft and ArrowRight, as reading it can force a style recalculation
  * - Focus on its own host: the first item becomes active
  * - An item can get focus anyway, i.e. from a screen reader, and is then active. A key then moves focus back to the host, and is handled from there
  * - When focus leaves the host and the items, no item is active. <u-listbox> clears its trigger, and the element clears itself.

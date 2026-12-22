@@ -4,7 +4,7 @@ export const isBrowser = () =>
 	typeof window.navigator !== "undefined"; // Dynamic since Jest+jsdom tests can unmount document live
 
 // Bad, but needed
-const IS_BROWSER = isBrowser(); // Cache this since it's used in many places and can be dynamic in tests
+export const IS_BROWSER = isBrowser(); // Cache this since it's used in many places and can be dynamic in tests
 const AGENT = IS_BROWSER ? navigator.userAgent : "";
 const IS_SAMSUNGINTERNET = /samsungbrowser/i.test(AGENT); // Samsung Internet on Android
 export const IS_ANDROID = /android/i.test(AGENT);
@@ -18,13 +18,11 @@ export const IS_MAC =
 	// @ts-expect-error Typescript has not implemented userAgentData yet https://stackoverflow.com/a/71392474
 	/^Mac/i.test(navigator.userAgentData?.platform || navigator.platform);
 
-export const SUPPORTS_CONSTRUCTED_CSS =
-	IS_BROWSER && window.CSSStyleSheet && document.adoptedStyleSheets;
-
 // Constants for better compression and control
+export const DISPLAY_BLOCK = `:host(:not([hidden]):not([popover])) { display: block }`;
 export const EVENT_ONCE = { once: true, capture: true, passive: true };
-export const DISPLAY_BLOCK = ":host(:not([hidden])) { display: block }";
 export const FOCUS_OUTLINE = `outline: 1px dotted; outline: 5px auto Highlight; outline: 5px auto -webkit-focus-ring-color`; // Outline styles in order: fallback, Mozilla, WebKit
+export const LINE_BREAKS = /\s*[\r\n]\s*/g; // A line break and the spaces around it, as an element written over several lines in the markup reads as one space. Spaces on the same line are kept
 export const SAFE_LABELLEDBY = `${IS_ANDROID ? "data" : "aria"}-labelledby`; // Android <=13 incorrectly reads labelledby instead of content
 export const SAFE_MULTISELECTABLE = `${IS_ANDROID ? "data" : "aria"}-multiselectable`; // Android TalkBack does not fully support aria-multiselectable
 
@@ -38,7 +36,7 @@ export const UHTMLElement =
  * attr
  * @description Utility to quickly get, set and remove attributes
  * @param el The Element to read/write attributes from
- * @param name The attribute name to get, set or remove, or a object to set multiple attributes
+ * @param name The attribute name to get, set or remove
  * @param value A valid attribute value or null to remove attribute
  */
 export const attr = (
@@ -62,8 +60,8 @@ export const on = (
 	el: Node | Window | ShadowRoot,
 	...rest: Parameters<typeof Element.prototype.addEventListener>
 ): (() => void) => {
-	const [types, ...options] = rest;
-	for (const type of types.split(" ")) el.addEventListener(type, ...options);
+	const [type, ...opt] = rest;
+	for (const key of type.split(" ")) key && el.addEventListener(key, ...opt);
 	return () => off(el, ...rest);
 };
 
@@ -77,8 +75,8 @@ export const off = (
 	el: Node | Window | ShadowRoot,
 	...rest: Parameters<typeof Element.prototype.removeEventListener>
 ): void => {
-	const [types, ...options] = rest;
-	for (const type of types.split(" ")) el.removeEventListener(type, ...options);
+	const [type, ...opt] = rest;
+	for (const key of type.split(" ")) key && el.removeEventListener(key, ...opt);
 };
 
 /**
@@ -90,12 +88,11 @@ export const attachStyle = (el: Element, css: string) => {
 	const root = el.shadowRoot || el.attachShadow({ mode: "open" }); // Respects Declarative Shadow DOM
 	if (!root.querySelector("slot")) root.appendChild(tag("slot"));
 	if (!root.querySelector("style")) {
-		if (!SUPPORTS_CONSTRUCTED_CSS) root.appendChild(tag("style", null, css));
-		else {
+		if (window.CSSStyleSheet && document.adoptedStyleSheets) {
 			const sheet = new CSSStyleSheet();
 			sheet.replaceSync(css);
 			root.adoptedStyleSheets = [sheet];
-		}
+		} else root.appendChild(tag("style", null, css));
 	}
 	return root;
 };
@@ -115,6 +112,7 @@ export const onMutation = <T extends Node>(
 	});
 	const cleanup = Object.assign(() => observer.disconnect(), {
 		takeRecords: () => observer.takeRecords(), // Expose takeRecords - useful if mutating a attribute that is observed
+		observe: (node: Node) => observer.observe(node, options), // Also observe another node with the same options, i.e. a related element outside. Observing the same node again changes nothing
 	});
 	callback(el); // Initial is run instantly to make test markup predictable
 	observer.observe(el, options); // Observe after initial callback to avoid additional triggering
@@ -138,9 +136,10 @@ export const getRoot = (node: Node): Document | ShadowRoot => {
  * getFocused
  * @description Helper to get focused element, since testing environments such as jest/jsdom does not support .matches(":focus") or .matches(":focus-within")
  * @param node The target node
- * @return The Element with focus in the current root
+ * @return The Element with focus
  */
-export const getFocused = (node: Node) => getRoot(node).activeElement;
+export const getFocused = (node: Node & { _root?: ShadowRoot | Document }) =>
+	(node._root || getRoot(node)).activeElement || document.activeElement;
 
 /**
  * getInputLabel
@@ -160,6 +159,7 @@ export const getInputLabel = (
 		label?.trim(),
 		join(Array.from((el as HTMLInputElement).labels || [], text)),
 	].find(Boolean) || "";
+
 // biome-ignore lint: using innerText to only get visual text
 const text = (el?: HTMLElement | null) => el?.innerText?.trim() || "";
 const join = (texts?: string[]) => texts?.filter(Boolean).join(" ");
@@ -214,6 +214,7 @@ export const tag = <TagName extends keyof HTMLElementTagNameMap>(
  * Scoped/named "customElements.define" so @custom-elements-manifest/analyzer can find tag names
  */
 export const customElements = {
+	get: (name: string) => isBrowser() && window.customElements.get(name),
 	define: (name: string, instance: CustomElementConstructor) =>
 		!isBrowser() ||
 		window.customElements.get(name) ||
@@ -331,11 +332,15 @@ export const declarativeShadowRoot = (style: string, slot = "<slot></slot>") =>
 
 /**
  * getText
- * @description Get text content of a node, trimmed and with fallback to empty string
+ * @description Get text content of a node, trimmed, with each line break and the spaces around it as one space, and with fallback to empty string
  * @param {Node | null | undefined} el Element to get text from
  * @return {string} Trimmed text content or empty string
  */
-export const getText = (el?: Node | null) => el?.textContent?.trim() || "";
+export const getText = (el?: Node | null) =>
+	el?.textContent?.replace(LINE_BREAKS, " ").trim() || "";
+
+// JSDOM does not support CSS.escape
+export const escCSS = (str = "") => window.CSS?.escape?.(str) || str;
 
 /**
  * srText
@@ -343,7 +348,7 @@ export const getText = (el?: Node | null) => el?.textContent?.trim() || "";
  * Inherited, so a translation can be set once on :root or :lang(). The value must be a quoted string, as it is also used as alternative text in content.
  * Read on demand, as the computed style can not be observed for changes
  */
-export const srText = (el: Element, key: string, fallback: string): string => {
+export const srText = (el: Element, key: string, fallback = key): string => {
 	const value = getComputedStyle(el).getPropertyValue(`--sr-${key}`).trim();
 	const quote = value[0];
 	const quoted = (quote === '"' || quote === "'") && value.endsWith(quote);
@@ -377,6 +382,31 @@ export const ariaNotify = (text?: string) => {
 	}
 	// Note: Narrator has a minor "hiccup" when using aria-live, as it starts announcing native commands first
 	// Note: Firefox with NVDA needs 2000ms to fully announce
+};
+
+const SUPPORTS_REFLECT =
+	IS_BROWSER &&
+	((r) => attr(Object.assign(tag("div"), { role: r }), "role") === r)("none");
+
+/**
+ * prop
+ * @description Utility to quickly and safely set a property without rewrites
+ * @param el The Element to write property to
+ * @param key The property name to set
+ * @param val A valid property value
+ */
+export const prop = <El extends Element, Name extends keyof El>(
+	el: El | undefined | null | false,
+	key: Name,
+	val: El[Name],
+) => {
+	if (!el) return;
+	if (!SUPPORTS_REFLECT && key !== "hidden" && key !== "tabIndex") {
+		const k = String(key).replace(/[A-Z]/, "-$&").toLowerCase();
+		const v = val === true ? "" : (val ?? false) === false ? null : String(val);
+		return attr(el, k, v);
+	}
+	if (el[key] !== val) el[key] = val;
 };
 
 /**

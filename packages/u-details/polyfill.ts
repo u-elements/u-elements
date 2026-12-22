@@ -1,4 +1,4 @@
-import { attr, IS_ANDROID, IS_FIREFOX, isBrowser, onMutation } from "../utils";
+import { attr, IS_ANDROID, IS_BROWSER, IS_FIREFOX, onMutation } from "../utils";
 
 const KEY = "__uDetailsPolyfillSummarys";
 declare global {
@@ -8,7 +8,7 @@ declare global {
 }
 
 // Polyfill for Android Firefox + Talkback which does announce role or state of details/summary
-if (isBrowser() && IS_ANDROID && IS_FIREFOX && !window[KEY]) {
+if (IS_BROWSER && IS_ANDROID && IS_FIREFOX && !window[KEY]) {
 	const summaries = document.getElementsByTagName("summary"); // Ensure single instance on hot reloads
 	const onMutations = () => {
 		for (const summary of summaries) {

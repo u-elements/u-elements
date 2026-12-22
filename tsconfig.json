@@ -21,5 +21,6 @@
 		"noFallthroughCasesInSwitch": true
 	},
 	"exclude": ["**/dist", "node_modules"],
-	"include": ["*.ts", "*.tsx", "packages/**/*.ts"]
+	/* .svelte entry is ignored by tsc; it silences the Svelte extension's "No svelte input files" warning */
+	"include": ["*.ts", "*.tsx", "packages/**/*.ts", "frameworks/svelte/*.svelte"]
 }

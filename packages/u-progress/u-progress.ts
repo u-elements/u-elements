@@ -90,12 +90,12 @@ export class UHTMLProgressElement extends UHTMLElement {
 				this._labelledby ?? null,
 			); // From what the consumer wrote, as the element rewrites both aria-label and aria-labelledby
 			if (IS_IOS)
-				label = `${label.replace(/\(\d+%\)$/, "")} (${percent}%)`.trim(); // Always use percentage as iOS role="img"
+				label = `${label.replace(/\(\d+%\)$/, "")} ${pos === -1 ? "" : `(${percent}%)`}`;
 
 			// Set ARIA attributes
 			attr(this, "aria-busy", `${pos === -1}`);
 			attr(this, "aria-valuenow", IS_IOS || pos === -1 ? null : `${percent}`);
-			attr(this, ARIA_LABEL, label); // Must use aria-label to include percentage value
+			attr(this, ARIA_LABEL, label.trim()); // Must use aria-label to include percentage value
 			attr(this, ARIA_LABELLEDBY, this._labelledby ? useId(this) : null); // Point at itself while the consumer has aria-labelledby, as a self-reference names from aria-label, and keeping the attribute makes a consumer removal fire attributeChangedCallback
 		} finally {
 			this._skipAttrChange = false; // In finally, so a throw does not leave every later attribute change ignored

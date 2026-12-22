@@ -1,0 +1,40 @@
+{
+	"name": "@u-elements/u-listbox",
+	"version": "0.0.0",
+	"license": "MIT",
+	"description": "HTML tags, just truly accessible",
+	"homepage": "https://u-elements.github.io/u-elements/",
+	"type": "module",
+	"main": "dist/u-listbox.cjs",
+	"module": "dist/u-listbox.js",
+	"types": "dist/u-listbox.d.ts",
+	"customElements": "dist/u-listbox.manifest.json",
+	"exports": {
+		".": {
+			"import": {
+				"types": "./dist/u-listbox.d.ts",
+				"default": "./dist/u-listbox.js"
+			},
+			"require": {
+				"types": "./dist/u-listbox.d.cts",
+				"default": "./dist/u-listbox.cjs"
+			}
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/u-elements/u-elements.git"
+	},
+	"bugs": {
+		"url": "https://github.com/u-elements/u-elements/issues"
+	},
+	"scripts": {
+		"build": "tsup --config ../../tsup.config.ts",
+		"publish:patch": "npm version patch && npm run build && git push --tags origin main && npm publish",
+		"publish:minor": "npm version minor && npm run build && git push --tags origin main && npm publish",
+		"publish:major": "npm version major && npm run build && git push --tags origin main && npm publish"
+	}
+}

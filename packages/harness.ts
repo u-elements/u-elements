@@ -35,6 +35,7 @@ declare global {
 		__doclog?: Log;
 		__calls?: Record<string, number>; // Prototype method call counts, see countCalls in packages/suite.ts
 		harness: Harness;
+		ssrHydrate?: () => unknown; // Hydrates a server rendered page, see frameworks/vite.ssr.ts
 	}
 }
 

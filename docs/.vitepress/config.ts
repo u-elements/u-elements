@@ -67,8 +67,12 @@ export default defineConfig({
 						link: "/elements/u-tabs",
 					},
 					{
-						text: "&lt;u-combobox&gt;",
+						text: '&lt;u-combobox&gt;',
 						link: "/elements/u-combobox",
+					},
+					{
+						text: '&lt;u-listbox&gt; <mark data-badge="BETA"></mark>',
+						link: "/elements/u-listbox",
 					},
 					{
 						text: '&lt;u-details&gt; <mark data-badge="POLYFILL"></mark>',

@@ -12,8 +12,8 @@ import {
 	getInputLabel,
 	getRoot,
 	getText,
+	IS_BROWSER,
 	IS_SAFARI,
-	isBrowser,
 	off,
 	on,
 	onFocusLeave,
@@ -155,7 +155,7 @@ declare global {
 }
 
 const VERSION = `_uComboboxes${version}` as const; // Resolve programmatic input.value changes with multi-version support
-const VERSIONS = (isBrowser() ? window : {}) as Record<
+const VERSIONS = (IS_BROWSER ? window : {}) as Record<
 	typeof VERSION,
 	WeakSet<UHTMLComboboxElement>
 >;
@@ -165,7 +165,7 @@ const DATALIST = "DATALIST";
 const EVENTS = "focus click keydown keyup mousedown"; // blur and pointerdown are handled by onFocusLeave, input by onWindowInput or connectedCallback
 const FALSE = "false";
 const FOCUS = { focusVisible: true };
-const NO_OPTIONS = isBrowser() && document.getElementsByTagName("-");
+const NO_OPTIONS = IS_BROWSER && document.getElementsByTagName("-");
 const SR_ANNOUNCE = "--sr-announce";
 const SR_ONLY = 'position:absolute;pointer-events:none;content:"\\00A0"'; // Used to ensure announcement from CSS
 
@@ -747,7 +747,7 @@ function isMatch(this: string, opt: HTMLOptionElement) {
 const isSelected = (opt: HTMLOptionElement) =>
 	opt.selected ?? opt.hasAttribute("selected");
 
-if (isBrowser() && !VERSIONS[VERSION]) {
+if (IS_BROWSER && !VERSIONS[VERSION]) {
 	VERSIONS[VERSION] = new WeakSet(); // Support hot module reload, and several versions on same page
 	on(window, "input", onWindowInput, true); // Respond to input events on window for Qwik support
 	const prototype = HTMLInputElement.prototype;

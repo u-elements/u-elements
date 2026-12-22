@@ -27,9 +27,7 @@ export const setupTests = ({ render }: SuiteContext) => {
 					"role",
 					"none",
 				); // The <u-listbox> is the listbox
-				if (cfg.button || cfg.input)
-					await expect(list).toHaveAttribute("aria-label", "options"); // From --sr-options, as a control names itself, and the listbox is named apart from it
-				else await expect(list).not.toHaveAttribute("aria-label"); // Without a control there is no name to write, so the consumer names the list
+				await expect(list).toHaveAttribute("aria-label", "options"); // From --sr-options, as a listbox always needs a name, and a control names itself apart from it
 				if (owner === "list")
 					await expect(list).toHaveAttribute("tabindex", "0");
 				else await expect(list).not.toHaveAttribute("tabindex"); // Only a tab stop when it is the owner, and not focusable otherwise

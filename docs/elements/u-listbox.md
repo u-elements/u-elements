@@ -52,7 +52,7 @@ Only `<u-listbox>`, the `<ul>` and its options are required. Add the other parts
 | `<ul>` | The `<ul>` inside `<u-listbox>`, also with elements between, i.e. to scroll | Contains the options, and gets `role="none"` |
 | `<input>` | An [`<input>`](#input) with `aria-controls` pointing to the `id` of the `<u-listbox>` | Filters the options, and has focus while picking |
 | `<button>` | A `<button>` with `aria-controls` pointing to the `id` of the `<u-listbox>` | Opens the popover |
-| Popover | The closest element with `popover` around the `<u-listbox>`, or the `<u-listbox>` itself | Hides the options until opened |
+| Popover | The closest element with `popover` around the `<u-listbox>`, or the `<u-listbox>` itself, when a `<button>` or `<input>` outside it points to the `<u-listbox>` | Hides the options until opened |
 | `<output>` | The first [`<output>`](#output) with `for` pointing to the `id` of the `<u-listbox>` | Shows a text when no options are showing |
 | `<u-listboxcontent>` | Inside the `<button>`, or right before the `<button>` or the `<input>` | Shows what is selected |
 
@@ -106,10 +106,10 @@ An option is a `<li>` directly around a `<label>` with a checkbox or radio insid
 - **`name`:** Radios only replace each other when they have the same `name`, so radios always need one. Checkboxes need one to be submitted with a form
 - **`value`:** What is submitted with a form, like for any checkbox or radio
 - **No `hidden`:** never set `hidden` on the `<label>`, as it hides the whole option, unless `data-nofilter`. Hide its `<li>` as described below instead
-- **`disabled`:** an option with `disabled` on its `<input>` is still shown and reached by keys, but can not be picked, as the browser does not click a disabled checkbox or radio. A checked `<input>` that is disabled is not shown as selected in `<u-listboxcontent>`, as it is not submitted with the form either. Style it yourself, i.e. with `li:has(:disabled)`
+- **`disabled`:** an option with `disabled` on its `<input>` is hidden, as it can not be picked, and shown again when enabled. A checked `<input>` that is disabled is not shown as selected in `<u-listboxcontent>` either, as it is not submitted with the form. With `data-nofilter`, hiding it is left to you
 
 **Hiding options:** `<u-listbox>` writes `hidden` on every `<li>`, so never set it yourself:
-- The `<li>` of an option is hidden while it is without what is typed. To hide an option, remove it, or use `data-nofilter` and set `hidden` on its `<li>` yourself
+- The `<li>` of an option is hidden while it is without what is typed, or its `<input>` is `disabled`. To hide an option, remove it, or use `data-nofilter` and set `hidden` on its `<li>` yourself
 - The `<li>` around a [group](#groups) is shown while any of its options is showing. To hide a group, hide every option in it
 - Every other `<li>` is hidden, so a text like "Showing 10 of 200" goes outside the list, i.e. next to the `<u-listbox>` in the popover
 - Everything around a showing option is shown, so `hidden` is also removed from the `<ul>`, and from an element between it and the `<u-listbox>`, i.e. to scroll
@@ -182,6 +182,10 @@ A `<button>` with only `aria-controls` is opened and closed by `<u-listbox>` ins
 **The `<button>` needs a label:** a `<label for>`, `aria-label` or `aria-labelledby`. A combobox is not named by its content, as its content is its value, so a button without a label has no name for screen readers. The label does not name the listbox, which is named by `--sr-options`, see [`<u-listbox>`](#u-listbox-1).
 
 It also closes the popover when a radio or a link is picked, and on Tab and Escape. With an `<input>` and an active option, Escape first moves back to the `<input>`, and closes on the next press. A `<button>` inside the popover can only close it, i.e. a close button with `popovertarget`. It is left to the browser, so never give it `aria-controls`.
+
+A `popover` around the `<u-listbox>` with no `<button>` or `<input>` outside it pointing to the `<u-listbox>` is yours, i.e. a panel of filters, and `<u-listbox>` never opens or closes it, also when a radio is picked or focus leaves.
+
+**Browsers without the Popover API need a polyfill,** such as [`@oddbird/popover-polyfill`](https://github.com/oddbird/popover-polyfill), loaded before `<u-listbox>`, as `<u-listbox>` opens, closes and reads the state of the popover through it. Without a popover, `<u-listbox>` needs no polyfill.
 
 **`popover="manual"` is not supported.** `<u-listbox>` leaves closing on a press outside to the browser, which only does so for `popover` and `popover="auto"`.
 
@@ -389,7 +393,7 @@ Each checked option is submitted as its own entry. The `<input>` filtering the o
   - `role="listbox"`, and `aria-multiselectable` from whether the options are checkboxes
   - `tabindex="0"` when it is the element with focus while picking, so without an `<input>` and a `<button>`. With one of them, it has no `tabindex`, and is not focusable
   - `hidden` while no options are showing, as a listbox must have options
-  - `aria-label`, written once from `--sr-options` when it has a `<button>` or an `<input>`, see [translating texts](#translating-texts). It is not named by them, as they name themselves, and the text of a `<button>` is what is selected. It is not written again when `--sr-options` changes. Set `aria-label` or `aria-labelledby` yourself to name it differently, or when it has no `<button>` or `<input>`, and `<u-listbox>` leaves it alone
+  - `aria-label`, written once from `--sr-options`, as a listbox always needs a name, see [translating texts](#translating-texts). It is not named by a `<button>` or `<input>`, as they name themselves, and the text of a `<button>` is what is selected. It is not written again when `--sr-options` changes. Set `aria-label` or `aria-labelledby` yourself to name it differently, i.e. without a `<button>` or `<input>`, where it is the tab stop, and `<u-listbox>` leaves it alone
 - **DOM interface:** `UHTMLListboxElement` extends [`HTMLElement`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement), and adds nothing to it
 
 **Rendered later:** An `<input>` or `<button>` you render, remove, or point elsewhere after the `<u-listbox>` is set up when it or the `<u-listbox>` gets focus, or when the options change. So is `popover` added to or removed from an element around the `<u-listbox>`.
@@ -537,7 +541,7 @@ Texts are translated through CSS custom properties. The values must be quoted, a
 
 ```css
 :root {
-  --sr-options: "options"; /* The name of <u-listbox> when it has a button or an input */
+  --sr-options: "options"; /* The name of <u-listbox>, unless you set aria-label or aria-labelledby */
   --sr-selected: "selected"; /* After the number of selected options, shown in <u-listboxcontent> inside a button */
   --sr-label: "selected"; /* The name of <u-listboxcontent> outside a button, unless you set aria-label or aria-labelledby */
   --sr-found: "Navigate left to find"; /* Before the number of selected options */

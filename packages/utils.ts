@@ -295,7 +295,7 @@ export const onFocusLeave = (
 			pending = undefined;
 			if (isInside(getFocused(el))) return;
 			if (IS_SAMSUNGINTERNET && document.activeElement === document.body)
-				return;
+				return; // Focus went nowhere, see description. document.activeElement, as getFocused returns null for a shadow root when focus is outside it
 			fn();
 		}, 0); // Delay to allow focus to be set on new element
 	};

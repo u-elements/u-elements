@@ -1,5 +1,5 @@
 // biome-ignore format: next-line
-import { attr, escCSS, getFocused, getRoot, IS_BROWSER, on, useId } from "../utils";
+import { attr, getFocused, getRoot, IS_BROWSER, on, useId } from "../utils";
 
 export const ACTIVE = "data-activedescendant"; // On the active option or item, for styling, as it does not have focus
 export const ACTIVEDESCENDANT = "aria-activedescendant"; // On the element with focus, pointing to the active option or item
@@ -22,22 +22,16 @@ export const isSource = (me: HTMLElement, el?: EventTarget | null) =>
 		? (el as HTMLElement)
 		: null;
 
-type Rooted = HTMLElement & { _root?: Document | ShadowRoot }; // _root is kept while disconnecting, when a detached element has no root of its own
-export const getSources = (me: Rooted) => [
-	me,
-	...(me.id && me._root
-		? me._root.querySelectorAll<HTMLElement>(
-				`[aria-controls="${escCSS(me.id)}"]`,
-			)
-		: []),
-];
-
+type UElement = HTMLElement & {
+	_root?: Document | ShadowRoot; // Kept while disconnecting, when a detached element has no root of its own
+	_sources?: HTMLElement[]; // The controls of a <u-listbox> as last set up, see u-listbox.ts
+};
 export const getControl = (source?: Element | null) => {
 	const id = source?.getAttribute(CONTROLS);
 	return (id && getRoot(source as Element).getElementById(id)) || null;
 };
 
-export const syncActive = (me: Rooted, next?: Element | null) => {
+export const syncActive = (me: UElement, next?: Element | null) => {
 	const nextId = useId(next);
 	const prevId = attr(me, ACTIVEDESCENDANT);
 	if (!prevId && !nextId) return;
@@ -46,7 +40,8 @@ export const syncActive = (me: Rooted, next?: Element | null) => {
 			me.querySelector(`[${ACTIVE}]`) // Inside me while detached, where the root can not find it
 		: null;
 	prev?.removeAttribute(ACTIVE);
-	for (const el of getSources(me)) attr(el, ACTIVEDESCENDANT, nextId);
+	attr(me, ACTIVEDESCENDANT, nextId);
+	for (const el of me._sources || []) attr(el, ACTIVEDESCENDANT, nextId); // Every control of a <u-listbox>
 	if (next) attr(next, ACTIVE, "");
 	isSource(me, getFocused(me)) && next?.scrollIntoView?.({ block: "nearest" });
 };

@@ -1,5 +1,5 @@
 // biome-ignore format: next-line
-import { afterRender, attachStyle, attr, declarativeShadowRoot, getFocused, getRoot, getText, on, onMutation, prop, srText, tag, UHTMLElement } from "../utils";
+import { afterRender, attachStyle, attr, declarativeShadowRoot, getFocused, getInputLabel, getRoot, getText, on, onMutation, prop, srText, tag, UHTMLElement } from "../utils";
 // biome-ignore format: next-line
 import { EVENT_KEY, EVENT_SYNC, getControl, isActive, isInput, isKeyIgnore, isSource, isTouch, syncActive } from "./utils";
 
@@ -132,8 +132,8 @@ const onRemoved = (me: UHTMLListboxContentElement, r: MutationRecord) => {
 
 	const nextItem = getNear(-1, r) || getNear(1, r);
 	const nextFocus = nextItem || getTrigger(me);
-	const nextLabel = attr(nextFocus, "aria-label");
-	const tempLabel = `${srText(me, "removed", "Removed")} ${getText(removed)}, ${nextLabel || getText(nextFocus)}${nextItem ? `, ${srText(me, "remove", "Press to remove")}` : ""}`;
+	const nextLabel = attr(nextFocus, "aria-label"); // Restored after, as it belongs to the consumer
+	const tempLabel = `${srText(me, "removed", "Removed")} ${getText(removed)}, ${getInputLabel(nextFocus) || getText(nextFocus)}${nextItem ? `, ${srText(me, "remove", "Press to remove")}` : ""}`;
 	const timer = setTimeout(() => me._announce?.(), 300);
 
 	me._announce = () => {
@@ -238,80 +238,42 @@ const getData = (input: HTMLInputElement) => {
 
 /**
  * SPECIFICATION
+ * The tests are the specification of behavior: the content group of u-listbox.suite.ts, and "u-listboxcontent" in u-listbox.spec.ts.
+ * What follows is what the tests do not say. The vocabulary of <u-listbox> is in u-listbox.ts
  *
- * <u-listboxcontent> shows what is selected in the <u-listbox> its trigger points to by aria-controls: the <button> of the <u-listbox> it is inside,
- * or the <button> or the filter <input> of the <u-listbox> it is directly before.
- * Anywhere else it is not connected to a <u-listbox>, also inside one, or by popovertarget alone
- * The vocabulary, and everything the listbox itself does, is specified in u-listbox.ts
+ * Vocabulary
+ * - Its <u-listbox> is the one its trigger points to by aria-controls: the <button> it is inside, or the <button> or filter <input> it is directly before.
+ *   Anywhere else, also inside a <u-listbox> or by popovertarget alone, it has none, and its own children are the items, with itself as host and tab stop
+ * - Inside a button it shows a copy of the one selected option, or the number of selected options, and has no items, no host and no role.
+ *   Elsewhere it is a horizontal listbox, with a removable item for each selected option
+ * - The host is the element with focus while an item is active: the trigger, or itself without a <u-listbox>
  *
- * Rendering
- * - With a <u-listbox>: it renders a <data slot="dynamic"> for each selected option as its own children, so the consumer can style them.
- *   The <data> has the value of the option, and a copy of what is in its <label>, except the checkbox or radio, and without ids, as only the option is found by its id.
- *   Items are in the order of the options when first rendered, and an option selected later is added last
- * - Only children with slot="dynamic" are its own. All other children belong to the consumer, and are never removed, and their content is never changed.
- *   Only role, aria-selected, tabindex, id and data-activedescendant are written on them, and aria-label while a removal is announced, as on every child, as the element owns them
- *   They are shown while nothing is selected, i.e. as a placeholder, and are hidden while something is, through the slot without name
- * - What it renders is rendered again when the children change, as a framework writing its own text can replace every child,
- *   and once more after frameworks have rendered, as its trigger can be connected after it, while its <u-listbox> is already rendered
- * - Content inside a button: the <data> when one option is selected, and the number of selected options when more are.
- *   The number is rendered by CSS, in ::before of the element itself, to be translatable
- * - Content inside a button, with another <u-listboxcontent> directly before the button: it has data-bridge, and only shows the number,
- *   also when one option is selected, as the items are already shown before the button. Screen readers are then also told to navigate left to find them
- * - Content elsewhere: a <data role="option"> for each selected option, shown as an item, and the element itself is then the role="listbox",
- *   with aria-orientation="horizontal", and named by aria-label from --sr-label, defaulting to "selected". The name is written on connect, and left alone when the consumer has set a non-empty aria-label or aria-labelledby.
- *   NOTE: The name intentionally goes stale: once written, it does not follow --sr-label when it changes
- *   With a selected radio, the element has aria-readonly="true", and its item has no remove symbol and is never removed by a click or a key:
- *   a radio can not be unchecked by a click, and no event tells a framework that it was unchecked, so its state would not follow.
- *   On the element, as aria-readonly is not allowed on an option.
- *   Its item can still be active, so a screen reader can read it. The keys that remove are then prevented and do nothing,
- *   and when another radio is selected instead, nothing is announced and no item is active
- * - Content elsewhere is hidden while it has no child elements, so a listbox without items is never exposed. Content inside a button is never hidden
- * - A checked option that is disabled is not selected
- * - Without a <u-listbox>: nothing is rendered, and the children of the consumer are always shown.
- *   Elsewhere than in a button, each child element is then an item, also i.e. an <a> or a <button>, and the consumer removes it on click
- *
- * Host
- * - Items never get focus. The host has focus, and points to the active item by aria-activedescendant, like the owner of <u-listbox> points to its active option
- * - With a <u-listbox>, the <u-listbox> and every control of it point to the active item, like they point to its active option. The one with focus is the host,
- *   as a screen reader only reads aria-activedescendant there. So the items before the button are reached from the input inside the popover, and the items before the input inside are reached from the button.
- *   When focus has to move to a host, it moves to the trigger the element is directly before: its <button> or its <input>
- * - Without a <u-listbox>, the element is its own host, with tabindex="0"
- * - Content inside a button has no items, and no host, and neither role nor aria-orientation. It writes no aria-label, and removes none written before, unless the consumer has named it
- * - The active item has data-activedescendant, for styling, and an id, so the host can point to it. Every item has tabindex="-1", so it is no tab stop
+ * Why
+ * - It renders a <data slot="dynamic"> for each selected option as its own light DOM children, so the consumer can style them.
+ *   Only children with slot="dynamic" are its own. Every other child belongs to the consumer, is never removed, and its content is never changed:
+ *   it is shown while nothing is selected, i.e. as a placeholder, and hidden by the slot without name while something is
+ * - Items are in the order of the options when first rendered, and an option selected later is added last, so items do not jump while picking
+ * - The copy has no ids, as only the option is found by its id. An item is matched to its option by value, so it is kept when the option is replaced by an equal element
+ * - It renders again when its children change, as a framework writing its own text can replace every child,
+ *   and once more after frameworks have rendered, as its trigger can be connected after it, while its <u-listbox> is already rendered and syncs no more
+ * - The number of selected options is rendered by CSS, in ::before, so it is translatable. With items directly before the button, the button only shows the number,
+ *   and tells screen readers to navigate left to find them
+ * - A selected radio is never removed, as a radio can not be unchecked by a click, and no event would tell a framework. aria-readonly is set on the element, as it is not allowed on an option
+ * - It is hidden without child elements, so a listbox without items is never exposed. Inside a button it is never hidden. Its own host is shown until focus leaves it, so focus is not lost to <body>
+ * - A checked option that is disabled is not selected, as it is not submitted with the form either. By attribute, as a disabled <fieldset> around does not count
+ * - Items never get focus, as a screen reader only reads aria-activedescendant on the element with focus. So the items before the button are reached from the input inside the popover, and the other way around
  * - Which item is active is read from data-activedescendant on the items, and nothing is kept on the element
+ * - ArrowLeft and ArrowRight follow direction: rtl from the computed style, so both the dir attribute and CSS count. Read only on those keys, as it can force a style recalculation
+ * - A key on an active item of a trigger that it does not handle releases the trigger, and is left to <u-listbox>, so it opens, moves into the options, or lands in the input
+ * - The item of a checkbox clicks the checkbox of its option, so the option decides. The item of the consumer is only clicked, so an <a> is followed and a <button> submits
+ * - A removal is announced through the next active item, as a screen reader announcing the new active item would cut off aria-live. Written as aria-label for 300 ms,
+ *   with the whole name, as aria-label replaces it, and not through ::before, as styles of the consumer can replace generated content. With no item left, it is written on the host
+ * - Every click inside a <label> is prevented, so a click on an item does not also activate the control of the <label>
  *
- * Items
- * - Keys on a trigger are given to the element by <u-listbox>, before it handles them itself.
- *   A handled key is prevented, and <u-listbox> then leaves it alone. Keys on its own host are handled directly
- * - ArrowLeft on a trigger with no active item: the last item becomes active, when the caret is at the start of the input, or always on a button,
- *   also while an option is active. A closed popover is never opened by it, also when the items are before the input inside it
- * - ArrowLeft / ArrowRight on an active item: previous / next item, staying on the first. ArrowRight on the last item releases the trigger, which then has
- *   no active item, and no active option either, until the next key or change in <u-listbox>. On its own host, the last item stays active
- * - Backspace, Delete, Enter or Space on an active item: remove the item, by a click on the item. Space also in an <input>, where it is otherwise text.
- *   The item of a checkbox clicks the checkbox of its option, so the option decides. The item of the consumer is only clicked,
- *   and what the click does by default is left alone, so an <a> is followed, and a <button> submits.
- *   The option of an item is the first selected option with the same value. Held down, it is only removed once
- * - Escape on an active item of a trigger: only release the trigger. The key is prevented, so the popover stays open, and closes on the next press
- * - Any other key on an active item of a trigger, i.e. ArrowUp, ArrowDown or a character: release the trigger, and leave the key to <u-listbox>,
- *   so it opens, moves into the options, or the character lands in the input or starts typeahead. On its own host, other keys are left alone
- * - With direction: rtl on the element, ArrowLeft and ArrowRight are swapped, as the items are then laid out from the right, with the trigger to the left of them.
- *   Read from the computed style, so both the dir attribute and CSS count, and only on ArrowLeft and ArrowRight, as reading it can force a style recalculation
- * - Focus on its own host: the first item becomes active
- * - An item can get focus anyway, i.e. from a screen reader, and is then active. A key then moves focus back to the host, and is handled from there
- * - When focus leaves the host and the items, no item is active. <u-listbox> clears its trigger, and the element clears itself.
- *   Its own host also clears itself when the window loses focus, and starts over on the first item when focus is back
- * - A press on the element: focus stays on, or moves to, the host, and the item pressed becomes active. Not by touch, where focus is left where it is
- * - Click anywhere on an item, also by assistive technology: remove the item, as by a key
- * - Content inside a <label>, elsewhere than in a button: every click in it is prevented, so a click on an item does not also activate the control of the <label>
- * - An item is kept while an option with its value is selected, also when the option is replaced by a new element, and its content follows the content of the option.
- *   An item of the consumer that is replaced by a new element with the same value stays active. Without a value, the previous item becomes active, as when it is removed
- * - When the active item is removed, the previous item becomes active, else the next item. "Removed" followed by the text of the item is announced through
- *   the item becoming active, as the screen reader announcing the new active item would cut off aria-live.
- *   Written as aria-label on that item for 300 ms: the whole name, "Removed Poland, Sweden, Press to remove", as aria-label replaces the name,
- *   and not through ::before, as styles of the consumer can replace generated content. An aria-label of the consumer is restored after, also when another removal comes first
- *   With no item left, nothing is active, and it is written as aria-label on the trigger instead, otherwise on its own host, for the same 300 ms:
- *   "Removed Poland, " followed by its aria-label, otherwise its text. Not through the live region. Its own host is then shown until focus leaves it, so focus is not lost to <body>
- *   Nothing else is announced: not what is selected, not what is removed while no item is active, and nothing with a selected radio
+ * Notes
+ * - NOTE: The name intentionally goes stale: once written, it does not follow --sr-label when it changes
+ * - NOTE: A removal is not announced while the host is named by aria-labelledby, which outranks the aria-label it is announced by
+ * - NOTE: Nothing else is announced: not what is selected, not what is removed while no item is active, and nothing with a selected radio
  */
 
 // NOTE: aria-activedescendant on a combobox pointing to an item outside its popup goes beyond the ARIA specification, which only allows the popup it controls.

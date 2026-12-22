@@ -45,6 +45,7 @@ declare global {
 		__listbox: UHTMLListboxElement; // Kept by the disconnect test, to connect it again
 		__root: ShadowRoot; // Set by the shadow root tests, as locators can not reach into a closed shadow root
 		__selected: string; // Set by the radio text selection test, as what is selected is gone once the popover closes
+		__toggled: boolean; // Set by the closed shadow root tests, as the toggle event of a popover can arrive late
 	}
 }
 
@@ -58,18 +59,11 @@ test.describe("axe", () => {
 			"#list-form",
 			input === "outside" ? ["aria-allowed-role"] : [], // Axe does not allow <input> with list and role="combobox" in the same time
 		);
-	// The list is named by --sr-options when it has a button or an input. Without either, the consumer names it
-	const name = (page: Page) =>
-		page
-			.locator(LIST)
-			.evaluate((el) => el.setAttribute("aria-label", "Country"));
-
 	test.beforeEach(({ page }) => gotoHarness(page, HARNESS));
 
 	for (const setup of SETUPS) {
 		test(`${setup.name}, before and after picking`, async ({ page }) => {
 			await render(page, { ...setup.cfg, checked: ["se"] });
-			if (!setup.cfg.button && !setup.cfg.input) await name(page);
 			await expectState(page, { selected: ["Sweden"] });
 			await scan(page, setup.cfg);
 
@@ -395,7 +389,6 @@ test.describe("DOM", () => {
 	// Focus on an element around the shadow host arrives through blur, as the shadow root gets no focus event for it, and contains() does not reach across the shadow boundary
 	test("stays open when a press moves focus to a focusable element around a closed shadow root", async ({
 		page,
-		browserName,
 	}) => {
 		await mount(
 			page,
@@ -416,15 +409,26 @@ test.describe("DOM", () => {
 			page.evaluate(() => ({
 				open: !!window.__root.querySelector(":popover-open"),
 				focus: document.activeElement?.id,
+				inside: window.__root.activeElement?.id ?? null, // What has focus inside the root
 				active: window.__root.querySelectorAll("[data-activedescendant]")
 					.length,
 			}));
 
-		await page.evaluate(() =>
-			window.__root.getElementById("list-button")?.focus(),
-		);
+		await page.evaluate(() => {
+			window.__toggled = false;
+			window.__root
+				.getElementById("list-popover")
+				?.addEventListener("toggle", () => (window.__toggled = true));
+			window.__root.getElementById("list-button")?.focus();
+		});
 		await page.keyboard.press("ArrowDown");
-		await expect.poll(read).toEqual({ open: true, focus: "host", active: 1 });
+		await page.waitForFunction(() => window.__toggled); // The toggle event moves focus to the input again, and can arrive after a press when the browser is busy
+		await expect.poll(read).toEqual({
+			open: true,
+			focus: "host", // The root has focus, as seen from the document
+			inside: "list-input",
+			active: 1,
+		});
 		const box = await page.evaluate(() => {
 			const { x, y, height } = (
 				window.__root.getElementById("text") as HTMLElement
@@ -435,7 +439,8 @@ test.describe("DOM", () => {
 		await settled(page);
 		await expect.poll(read).toEqual({
 			open: true,
-			focus: browserName === "chromium" ? "host" : "around", // Chromium focuses the shadow host itself, with nothing focused inside the root, which also contains the host
+			focus: "around",
+			inside: null,
 			active: 0,
 		}); // Like in a document: kept open, with no active option as focus is outside the controls and options
 	});
@@ -657,7 +662,7 @@ test.describe("DOM", () => {
 		await option(page, "Poland")
 			.locator("input")
 			.evaluate((el: HTMLInputElement) => {
-				el.disabled = true; // Misuse too
+				el.disabled = true; // Left to the consumer with data-nofilter, like hidden on the <label>
 			});
 		await settled(page);
 		await expectState(page, { shown: ["Norway", "Sweden", "Poland"] });
@@ -667,20 +672,30 @@ test.describe("DOM", () => {
 		await expectState(page, { shown: ["Norway", "Poland"] });
 	});
 
-	test("shows and reaches an option with a disabled input, but can not pick it", async ({
+	test("hides an option with a disabled input, and shows it again when enabled", async ({
 		page,
 	}) => {
 		await mount(page, popover(`${li("Norway", "disabled")}${li("Sweden")}`));
 		await enter(page, POPOVER_INPUT);
+		await expectState(page, { shown: ["Sweden"] });
 		await page.keyboard.press("ArrowDown");
-		await expectState(page, { shown: ["Norway", "Sweden"], ...at("Norway") });
-		await page.keyboard.press("Enter");
-		await option(page, "Norway").click();
-		await settled(page);
-		await expectState(page, { open: true, checked: [], ...at("Norway") });
+		await expectState(page, at("Sweden")); // Never reached
+		await option(page, "Sweden")
+			.locator("input")
+			.evaluate((el: HTMLInputElement) => {
+				el.disabled = true; // Hides the active option, which then is no longer active
+			});
+		await expectState(page, { open: true, shown: [], ...NONE });
+		await page
+			.locator(`${LIST} input`)
+			.first()
+			.evaluate((el: HTMLInputElement) => {
+				el.disabled = false;
+			});
+		await expectState(page, { shown: ["Norway"] });
 		await page.keyboard.press("ArrowDown");
 		await page.keyboard.press("Enter");
-		await expectState(page, { checked: ["Sweden"], ...at("Sweden") });
+		await expectState(page, { checked: ["Norway"], ...at("Norway") });
 	});
 
 	test("has no active option when the consumer hides the <li> of the active link with data-nofilter", async ({
@@ -2959,6 +2974,48 @@ test.describe("DOM", () => {
 		await expectState(page, { open: true, focus: "input" });
 	});
 
+	test("toggles the popover from a button without popovertarget by a click without a press, like from a screen reader", async ({
+		page,
+	}) => {
+		await mount(page, popover().replace(' popovertarget="list-popover"', ""));
+		const click = () => page.locator(BUTTON).dispatchEvent("click"); // No pointer events, so no light dismiss
+
+		await click();
+		await expectState(page, { open: true, focus: "input" });
+		await click();
+		await expectState(page, { open: false, focus: "button", ...NONE });
+		await click();
+		await expectState(page, { open: true, focus: "input" });
+	});
+
+	test("never opens or closes a popover around it without a control outside, as it belongs to the consumer", async ({
+		page,
+	}) => {
+		await mount(
+			page,
+			`<div id="list-popover" popover>
+				<u-listbox id="list" aria-label="Country"><ul>${li("Norway", "", "radio")}${li("Sweden", "", "radio")}</ul></u-listbox>
+				<input id="list-after" aria-label="After">
+			</div>`,
+		);
+		const isOpen = () =>
+			page.locator(POPOVER_DIV).evaluate((el) => el.matches(":popover-open"));
+		await page
+			.locator(POPOVER_DIV)
+			.evaluate((el: HTMLElement) => el.showPopover());
+		await page.locator(LIST).focus();
+		await expectState(page, { ...at("Norway") }); // A listbox of its own, like without popover
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("Enter"); // Picking a radio closes only a popover of its own
+		await expectState(page, { checked: ["Sweden"] });
+		expect(await isOpen()).toBe(true);
+		await page.locator("#list-after").focus(); // Focus leaving closes only a popover of its own
+		await settled(page);
+		expect(await isOpen()).toBe(true);
+		await page.keyboard.press("Escape"); // Light dismiss of the browser still closes it
+		expect(await isOpen()).toBe(false);
+	});
+
 	test("makes a button without a popover around the owner, always expanded", async ({
 		page,
 	}) => {
@@ -3083,7 +3140,7 @@ test.describe("DOM", () => {
 		await expectState(page, { open: false, focus: "button" }); // Also in Safari, which does not focus a button on a press
 	});
 
-	test("names itself by --sr-options when it has a control, unless the consumer has named it", async ({
+	test("names itself by --sr-options, unless the consumer has named it", async ({
 		page,
 	}) => {
 		const list = page.locator(LIST);
@@ -3097,7 +3154,7 @@ test.describe("DOM", () => {
 				`<style>u-listbox { --sr-options: "Countries" }</style>${popover()}`,
 				"Countries",
 			], // Translated
-			[`<u-listbox id="list"><ul>${COUNTRIES}</ul></u-listbox>`, null], // No control, so left to the consumer, as the listbox itself is then the tab stop
+			[`<u-listbox id="list"><ul>${COUNTRIES}</ul></u-listbox>`, "options"], // Also without a control, as a listbox always needs a name
 			[popover(COUNTRIES, `aria-label="Countries"`), "Countries"], // Named by the consumer
 			[
 				`<span id="name">Countries</span>${popover(COUNTRIES, `aria-labelledby="name"`)}`,

@@ -328,7 +328,7 @@ const render = (me: UHTMLListboxElement, mutated = false) => {
 	attr(me, "tabindex", sources[0] ? null : "0"); // Not focusable if input/button
 
 	if (!attr(me, "aria-label") && !attr(me, "aria-labelledby"))
-		prop(me, "ariaLabel", srText(me, "options")); // Ensure label
+		prop(me, "ariaLabel", srText(me, "label", "options"));
 
 	if (focus && (changed || prev.size !== count))
 		me._announce = setTimeout(onAnnounce, 500, me, clearTimeout(me._announce)); // Announce when the options showing change, or the text of the <output> while none are, with focus on a control both now and when it pauses. So not on mount, nor for typing that changes nothing, i.e. with data-nofilter until the consumer renders results
@@ -400,7 +400,7 @@ if (IS_BROWSER && !customElements.get("u-listbox")) {
 //
 // WHY:
 // - Selection is only the checked state of the checkbox or radio, so forms, reset and markup without JavaScript work as native, and the class adds no API
-// - <u-listbox> is always named, as a listbox needs a name: by --sr-options unless the consumer names it, and not by its controls, as they name themselves, and the text of a button is what is selected
+// - <u-listbox> is always named, as a listbox needs a name: by --sr-label unless the consumer names it, and not by its controls, as they name themselves, and the text of a button is what is selected
 // - Every control points to the active option by aria-activedescendant, as keys on any of them act on it, while a screen reader only reads it on the element with focus
 // - The button comes before the input, and both before <u-listbox>, as a click on an option moves focus back to the control closest to <u-listbox>
 // - A control, or popover on an element around, that is rendered, removed or changed later tells nothing, so it is followed when a control or <u-listbox> gets focus, or <u-listbox> renders again
@@ -425,7 +425,7 @@ if (IS_BROWSER && !customElements.get("u-listbox")) {
 // NOTES:
 // NOTE: Only one outermost list is supported. More lists that are not nested is misuse, and left to the consumer
 // NOTE: A group without a title keeps the aria-label of the consumer, while its aria-labelledby is removed
-// NOTE: The name of <u-listbox> intentionally goes stale: once written, it does not follow --sr-options when it changes
+// NOTE: The name of <u-listbox> intentionally goes stale: once written, it does not follow --sr-label when it changes
 // NOTE: A <label> is not checked to have a checkbox or radio as its control. Any other control is misuse, and is made inert
 // NOTE: A link or another control inside the <label> of an option is misuse, as its click is prevented too
 // NOTE: required on the checkbox or radio of an option is not supported. The control is inert, so the browser can not move focus to it or show its message, and the form is then not submitted without telling why

@@ -533,7 +533,7 @@ test.describe("DOM", () => {
 		await expect(page.locator(INPUT)).not.toHaveAttribute("enterkeyhint"); // Outside the popover, where Enter submits
 	});
 
-	test("is named by --sr-options, and not by the label or what is selected in its button", async ({
+	test("is named by --sr-label, and not by the label or what is selected in its button", async ({
 		page,
 	}) => {
 		await mount(
@@ -3140,7 +3140,7 @@ test.describe("DOM", () => {
 		await expectState(page, { open: false, focus: "button" }); // Also in Safari, which does not focus a button on a press
 	});
 
-	test("names itself by --sr-options, unless the consumer has named it", async ({
+	test("names itself by --sr-label, unless the consumer has named it", async ({
 		page,
 	}) => {
 		const list = page.locator(LIST);
@@ -3151,7 +3151,7 @@ test.describe("DOM", () => {
 			[`${label("input", "Search")}${popover()}`, "options"], // Not the <label> of a control either
 			[popover().replace(/<button.*?<\/button>/, ""), "options"], // Also with only an input
 			[
-				`<style>u-listbox { --sr-options: "Countries" }</style>${popover()}`,
+				`<style>u-listbox { --sr-label: "Countries" }</style>${popover()}`,
 				"Countries",
 			], // Translated
 			[`<u-listbox id="list"><ul>${COUNTRIES}</ul></u-listbox>`, "options"], // Also without a control, as a listbox always needs a name

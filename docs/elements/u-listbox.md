@@ -1,68 +1,100 @@
 ---
 title: u-listbox
 ---
+<script setup>
+import { data } from '../filesize.data.ts'
+</script>
 
 # &lt;u-listbox&gt; <mark data-badge="ARIA"></mark>
-`<u-listbox>` is not a native HTML element, but follows [ARIA authoring practices for listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/) and [combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/). It lets you pick one or more options from a list, optionally filtered by an `<input>`, and shown in a popover or directly on the page. The options are native checkboxes and radios, so the form state is native, and everything works as plain HTML until JavaScript has loaded.
+`<u-listbox>` is not a native HTML element, but follows [ARIA authoring practices for listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/), [combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) and native checkboxes and radios. It lets you pick one or more options, optionally filter with `<input>` and optionally render in popover.
 
 **Quick intro:**
-- Use `<u-listbox>` around a `<ul>` with your options. The `<u-listbox>` itself is the listbox
-- Use `<li><label><input type="checkbox"> Text</label></li>` as an option that can be picked along with others, and `type="radio"` for one that replaces the others
-- Use `checked` on the `<input>` to select it, and `name` and `value` to submit it with a form, like any checkbox or radio
-- Use an `<input aria-controls="">` pointing to the `id` of the `<u-listbox>` to let users filter the options - optional
-- Use a `<button aria-controls="">` pointing to the `id` of the `<u-listbox>` to open the `popover` it is in, or that it is - optional
-- Use a nested `<ul>` to group options, with its heading in an element right before it
-- Use `<u-listboxcontent>` to show what is selected - inside the `<button>` as text, or right before the `<button>` or `<input>` as removable items
-- Use `<output for="">` pointing to the `id` of the `<u-listbox>` to show a text when no options are showing - optional
+- Use `<u-listbox>` around a `<ul>` with `<li>`
+- Use `<a>` or `<label><input type="radio | checkbox">` as options inside `<li>`
+- Use `[data-activedescendant]` selector to [style active option](#styling-the-options)
 - Use `data-nofilter` to do the filtering yourself, i.e. when loading options from an API
-- Style the options yourself. You must style `[data-activedescendant]` to show which option is active, see [styling](#styling-the-options), and can style `::highlight(mark)` for what is typed
+- Optionally use nested `<ul>` to group options
+- Optionally use `<input aria-controls="LISTBOX-ID">` to let users filter the options
+- Optionally place `<u-listbox>` and `<input>` in a `popover`
+- Optionally use `<button aria-controls="LISTBOX-ID">` to toggle `popover`
+- Optionally use `<u-listboxcontent>` inside button to show selected
+- Optionally use `<u-listboxcontent>` before button to show selected as removable chips
+- Optionally use `<output for="LISTBOX-ID">` to show a text when no options are shown
 - **ARIA Authoring Practices Guide Docs:** [Listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/) and [Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
+
+::: details Why `u-listbox` instead of `u-combobox`?
+
+- **Simpler state:** `u-combobox` relied on `u-datalist`, which is based on the native `<datalist>` element and introduced state management issues.
+- **Better performance:** Smaller file size and more efficient operation.
+- **Progressive enhancement:** Works even without JavaScript.
+- **Better framework compatibility:** Native form inputs makes integration with frameworks easier.
+- **Improved accessibility:** Better screen reader experience by separate button and input.
+- **Text selection:** Allows users to select and copy text from options.
+- **More flexibility:** `u-listboxcontent` can be used independently, without `u-listbox`.
+- **Rich visuals:** `u-listboxcontent` can display HTML of the currently selected item (like [selectedcontent](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/selectedcontent)), making it easier for users with reading difficulties.
+:::
 
 ## Example
 
-```html
-<label for="my-country">Choose country</label>
-<button type="button" id="my-country" popovertarget="my-popover" aria-controls="my-listbox">
-  <u-listboxcontent></u-listboxcontent>
-</button>
-<div popover id="my-popover">
-  <input type="search" aria-label="Filter countries" aria-controls="my-listbox" />
-  <u-listbox id="my-listbox">
-    <ul>
-      <li><label><input type="radio" name="country" value="no" /> Norway</label></li>
-      <li><label><input type="radio" name="country" value="se" /> Sweden</label></li>
-      <li><label><input type="radio" name="country" value="dk" /> Denmark</label></li>
-    </ul>
-  </u-listbox>
-  <output for="my-listbox">No results</output>
-</div>
+<Sandbox label="u-listbox code example" />
+<pre hidden>
+&lt;label for="my-button"&gt;Choose flavour of cream&lt;/label&gt;
+&lt;u-listboxcontent id="my-chips"&gt;&lt;/u-listboxcontent&gt;
+&lt;button type="button" id="my-button" popovertarget="my-popover" aria-controls="my-listbox"&gt;
+  &lt;u-listboxcontent&gt;None selected&lt;/u-listboxcontent&gt;
+&lt;/button&gt;
+&lt;div popover id="my-popover"&gt;
+  &lt;input type="search" aria-label="Filter countries" aria-controls="my-listbox" /&gt;
+  &lt;u-listbox id="my-listbox"&gt;
+    &lt;ul&gt;
+      &lt;li&gt;&lt;label&gt;&lt;input type="checkbox" name="flavour" value="vanilla" /&gt; Vanilla&lt;/label&gt;&lt;/li&gt;
+      &lt;li&gt;&lt;label&gt;&lt;input type="checkbox" name="flavour" value="chocolate" /&gt; Chocolate&lt;/label&gt;&lt;/li&gt;
+      &lt;li&gt;&lt;label&gt;&lt;input type="checkbox" name="flavour" value="coconut" /&gt; Coconut&lt;/label&gt;&lt;/li&gt;
+      &lt;li&gt;&lt;label&gt;&lt;input type="checkbox" name="flavour" value="strawberries" /&gt; Strawberries&lt;/label&gt;&lt;/li&gt;
+      &lt;li&gt;&lt;label&gt;&lt;input type="checkbox" name="flavour" value="licorice" /&gt; Licorice&lt;/label&gt;&lt;/li&gt;
+      &lt;li&gt;&lt;label&gt;&lt;input type="checkbox" name="flavour" value="hazelnut" /&gt; Hazelnut&lt;/label&gt;&lt;/li&gt;
+    &lt;/ul&gt;
+  &lt;/u-listbox&gt;
+  &lt;output for="my-listbox"&gt;No results&lt;/output&gt;
+&lt;/div&gt;
+&lt;style&gt;
+  /* Styling just for example: */
+  label[for] { display: block; font-weight: bold }
+  [data-activedescendant] { outline: 2px solid }
+  #my-button { background: #eee; border: 1px solid #999; padding: 5px 10px; border-radius: 5px }
+  #my-chips data { border: 1px solid #999; padding: 0 5px; border-radius: 5px }
+  #my-popover ul { list-style: none; margin: 0; padding: 0 }
+  #my-popover output { display: block }
+  #my-popover label { display: block; cursor: pointer }
+  #my-popover [role="option"]:hover { background: #8bf }
+  #my-popover { position-anchor: auto; inset-block-start: anchor(end); inset-inline-start: anchor(start); position-try-fallbacks: flip-block; border: 1px solid; background: white; padding: .5em }
+&lt;/style&gt;
+</pre>
+
+## Install <mark :data-badge="data['u-listbox']"></mark>
+
+::: code-group
+
+```bash [NPM]
+npm add -S @u-elements/u-listbox
 ```
 
-You write plain HTML, and `<u-listbox>` adds the rest: `role="listbox"` on itself, `role="option"` on each `<li>`, `role="combobox"` on the `<input>` and the `<button>`, and keyboard navigation between them.
+```bash [PNPM]
+pnpm add -S @u-elements/u-listbox
+```
 
-**Without JavaScript:** Until `<u-listbox>` is defined, your markup is a list of native checkboxes or radios, in a native popover opened by a native button. Users can pick and submit, and what they pick is kept when `<u-listbox>` takes over. Only filtering, keyboard navigation between options and `<u-listboxcontent>` need JavaScript.
+```bash [Yarn]
+yarn add @u-elements/u-listbox
+```
 
-## The parts
+```bash [Bun]
+bun add -S @u-elements/u-listbox
+```
 
-Only `<u-listbox>`, the `<ul>` and its options are required. Add the other parts as you need them:
-
-| Part | Found as | What it does |
-| --- | --- | --- |
-| `<u-listbox>` | | The listbox, and gets `role="listbox"` |
-| `<ul>` | The `<ul>` inside `<u-listbox>`, also with elements between, i.e. to scroll | Contains the options, and gets `role="none"` |
-| `<input>` | An [`<input>`](#input) with `aria-controls` pointing to the `id` of the `<u-listbox>` | Filters the options, and has focus while picking |
-| `<button>` | A `<button>` with `aria-controls` pointing to the `id` of the `<u-listbox>` | Opens the popover |
-| Popover | The closest element with `popover` around the `<u-listbox>`, or the `<u-listbox>` itself, when a `<button>` or `<input>` outside it points to the `<u-listbox>` | Hides the options until opened |
-| `<output>` | The first [`<output>`](#output) with `for` pointing to the `id` of the `<u-listbox>` | Shows a text when no options are showing |
-| `<u-listboxcontent>` | Inside the `<button>`, or right before the `<button>` or the `<input>` | Shows what is selected |
-
-`aria-controls` must be exactly the `id` of the `<u-listbox>`, and is never written or removed by `<u-listbox>`. More than one `<input>`, or more than one `<button>`, pointing to the same `<u-listbox>` is not supported: each is set up as a combobox, but only the last control in the page filters and has focus while picking. Never set `aria-controls` on a checkbox or radio, i.e. a "Select all", or on a `<button>` inside the popover, as it is then set up as the `<input>` filtering or the `<button>` opening.
-
-**Order:** Place the `<button>` before the `<input>`, and both before the `<u-listbox>`. A click on an option moves focus back to the control closest to the `<u-listbox>`, so a `<button>` after the `<input>`, or a control after the `<u-listbox>`, is not supported.
-
-**Note:** Never place the `<u-listbox>` inside a `<label>`, and put nothing but the list in it, as everything inside a listbox must be an option or a group.
-
-**Without an input:** the `<u-listbox>` has focus itself, or the `<button>`, and works as a listbox on its own, where [typing moves to an option](#keyboard). With `popover` and a `<button>`, it works like a `<select>`, and the `<u-listbox>` can be the popover itself:
+```html [CDN]
+<script type="module" src="https://unpkg.com/@u-elements/u-listbox@latest/dist/u-listbox.js"></script>
+```
+:::
 
 ```html
 <label for="my-country">Choose country</label>

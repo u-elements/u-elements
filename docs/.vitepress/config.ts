@@ -67,8 +67,8 @@ export default defineConfig({
 						link: "/elements/u-tabs",
 					},
 					{
-						text: "&lt;u-combobox&gt;",
-						link: "/elements/u-combobox",
+						text: "&lt;u-listbox&gt;",
+						link: "/elements/u-listbox",
 					},
 					{
 						text: '&lt;u-details&gt; <mark data-badge="POLYFILL"></mark>',
@@ -81,6 +81,10 @@ export default defineConfig({
 					{
 						text: '<del>&lt;u-select&gt;</del> <mark data-badge="SUPPORTED"></mark>',
 						link: "/elements/u-select",
+					},
+					{
+						text: '<del>&lt;u-combobox&gt;</del> <mark data-badge="DEPRECATED"></mark>',
+						link: "/elements/u-combobox",
 					},
 					{
 						text: '<del>&lt;u-tags&gt;</del> <mark data-badge="DEPRECATED"></mark>',

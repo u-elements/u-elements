@@ -267,7 +267,7 @@ const render = (me: UHTMLListboxElement, mutated = false) => {
 	let group: HTMLLIElement | undefined;
 	let multiple = "";
 	let sync = mutated || !!me._unbind?.[0].takeRecords().length;
-	const css = `[${CONTROLS}="${escCSS(me.id)}"]:is(button,input)` as "input";
+	const css = `[${CONTROLS}="${escCSS(me.id)}"]` as "input";
 	const sources = me.id ? [...me._root.querySelectorAll(css)].reverse() : [];
 	const filter = (attr(me, "data-nofilter") ?? FALSE) === FALSE;
 	const focus = isSource(me, getFocused(me));

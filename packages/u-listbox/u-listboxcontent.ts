@@ -231,8 +231,8 @@ const getData = (input: HTMLInputElement) => {
 		isInput(el) ? el.remove() : attr(el, "id", null); // Sanitize inputs and ids
 
 	const { firstChild: first, lastChild: last } = data; // Trim text
-	if (first instanceof Text) first.data = first.data.trimStart();
-	if (last instanceof Text) last.data = last.data.trimEnd();
+	if (first instanceof Text) first.data = first.data.replace(/^\s+/, "");
+	if (last instanceof Text) last.data = last.data.replace(/\s+$/, "");
 	return data;
 };
 

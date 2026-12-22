@@ -90,7 +90,7 @@ export const Page = component$(({ initial }: { initial: HarnessConfig }) => {
 						)}
 					</button>
 				))}
-			<div {...popoverAttrs(cfg)}>
+			<div {...(popoverAttrs(cfg) as CustomElementProps)}>
 				{cfg.input === "inside" && input()}
 				<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
 					<ul>

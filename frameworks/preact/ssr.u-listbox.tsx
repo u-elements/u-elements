@@ -1,6 +1,7 @@
 // Preact server rendered page for packages/u-listbox/u-listbox.ssr.ts: the markup of ./test.u-listbox.tsx,
 // with the parts the hydration setups use, rendered in Node by ./ssr.server.tsx and hydrated by ./ssr.client.tsx.
 // With ssr, it renders what the docs recommend for hydration: the content of <u-listboxcontent> as dangerouslySetInnerHTML, as it adds its own children before hydration
+import type { HTMLAttributes } from "preact";
 import { useState } from "preact/hooks";
 import {
 	contentBefore,
@@ -77,7 +78,7 @@ export function Page({ initial }: { initial: HarnessConfig }) {
 						: content(id.placeholder, cfg.placeholder)}
 				</button>
 			)}
-			<div {...popoverAttrs(cfg)}>
+			<div {...(popoverAttrs(cfg) as HTMLAttributes<HTMLDivElement>)}>
 				{cfg.input === "inside" && input}
 				<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
 					<ul>

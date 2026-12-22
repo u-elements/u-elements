@@ -2449,7 +2449,7 @@ test.describe("DOM", () => {
 		for (const checked of [["Norway"], ["Norway", "Poland"]]) {
 			await option(page, checked[checked.length - 1])
 				.locator("label")
-				.click();
+				.click({ force: true });
 			await expectState(page, { open: true, focus: "input", checked });
 		}
 		expect(
@@ -2481,7 +2481,7 @@ test.describe("DOM", () => {
 				else getSelection()?.selectAllChildren(el as Node);
 			}, select); // A selection outside the <u-listbox>, which the press on an option without selectable text keeps
 
-			await option(page, "Poland").locator("label").click();
+			await option(page, "Poland").locator("label").click({ force: true });
 			await expectState(page, {
 				open: true,
 				focus: "input",
@@ -2519,7 +2519,7 @@ test.describe("DOM", () => {
 		await mount(page, popover());
 		await enter(page, POPOVER_INPUT);
 
-		await option(page, "Sweden").locator("label").click(); // A press alone selects nothing, so the click moves focus back to the input
+		await option(page, "Sweden").locator("label").click({ force: true }); // A press alone selects nothing, so the click moves focus back to the input
 		await expectState(page, { focus: "input", checked: ["Sweden"] });
 		expect(await selected()).toBe("");
 
@@ -2650,7 +2650,7 @@ test.describe("DOM", () => {
 			await mount(page, popover());
 			await page.locator(BUTTON).click();
 			await expectState(page, { open: true, focus: "input", ...NONE });
-			await option(page, "Sweden").locator("label").tap();
+			await option(page, "Sweden").locator("label").tap({ force: true });
 			await settled(page);
 			await expectState(page, {
 				open: true,
@@ -2670,7 +2670,7 @@ test.describe("DOM", () => {
 			await input.tap();
 			await expectState(page, { open: true, focus: "input" });
 			await input.evaluate((el: HTMLInputElement) => el.select()); // Focus stays in the input by touch, and Chromium does not click from a <label> while text is selected
-			await option(page, "Norway").locator("label").tap();
+			await option(page, "Norway").locator("label").tap({ force: true });
 			await settled(page);
 			await expectState(page, {
 				open: true,
@@ -2687,7 +2687,7 @@ test.describe("DOM", () => {
 				`${popover()}<input id="elsewhere" aria-label="Elsewhere">`,
 			);
 			await page.locator(BUTTON).click();
-			await option(page, "Sweden").locator("label").tap();
+			await option(page, "Sweden").locator("label").tap({ force: true });
 			await page.locator("#elsewhere").tap();
 			await settled(page);
 			await expect(page.locator("#elsewhere")).toBeFocused();
@@ -2758,7 +2758,7 @@ test.describe("DOM", () => {
 			}, where);
 
 			await enter(page, POPOVER_INPUT);
-			await page.locator(`${LIST} label`).nth(1).click();
+			await page.locator(`${LIST} label`).nth(1).click({ force: true });
 			await settled(page);
 			await expectState(page, { open: true, focus: "input", checked: [] }); // Not picked, so not closed either
 			await page.keyboard.press("ArrowUp"); // From the clicked Sweden to Norway
@@ -3339,7 +3339,7 @@ test.describe("DOM", () => {
 				page.locator("#list [role='option']:not([hidden])"),
 			).toHaveCount(1);
 
-			await page.locator(`${LIST} label:visible`).click(); // Picks by the checkbox, and not by the hidden input before it
+			await page.locator(`${LIST} label:visible`).click({ force: true }); // Picks by the checkbox, and not by the hidden input before it
 			await expectState(page, { checked: ["Sweden"], selected: ["Sweden"] });
 		});
 	}

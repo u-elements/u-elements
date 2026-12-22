@@ -9,7 +9,7 @@ import { data } from '../filesize.data.ts'
 </style>
 
 # &lt;u-listbox&gt; <mark data-badge="ARIA"></mark>
-`<u-listbox>` is not a native HTML element, but follows [ARIA authoring practices for listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/), [combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) and native checkboxes and radios. It lets you pick one or more options, optionally filter with `<input>` and optionally render in popover.
+`<u-listbox>` is not a native HTML element, but uses native checkboxes and radios to follow [ARIA authoring practices for listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/) and [combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/). It lets you pick one or more options, optionally filter with `<input>` and optionally render in popover.
 
 **Quick intro:**
 - Use `<u-listbox>` around a `<ul>` with `<li>`

@@ -49,7 +49,8 @@ const syncOption = (inst: Inst, option: Option, el?: Element) => {
 	const { cfg } = inst;
 	const li = el || create("li");
 	keys.set(li, option.key);
-	if (hiddens.get(li) !== !!option.hidden) li.hidden = !!option.hidden;
+	if (hiddens.get(li) !== !!option.hidden)
+		(li as HTMLElement).hidden = !!option.hidden;
 	hiddens.set(li, !!option.hidden);
 
 	if (cfg.type === "link") {

@@ -82,7 +82,7 @@ export function Page({ initial }: { initial: HarnessConfig }) {
 						: content(id.placeholder, cfg.placeholder)}
 				</button>
 			)}
-			<div {...popoverAttrs(cfg)}>
+			<div {...(popoverAttrs(cfg) as CustomElementProps)}>
 				{cfg.input === "inside" && input}
 				<UListbox {...(listboxAttrs(cfg) as CustomElementProps)} {...ssr}>
 					<ul {...ssr}>

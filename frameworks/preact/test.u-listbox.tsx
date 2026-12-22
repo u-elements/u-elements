@@ -1,6 +1,7 @@
 // Preact harness page for the shared u-listbox suite (packages/u-listbox/u-listbox.suite.ts).
 // Options are rendered from keyed state, checked and the filter value are rendered from state,
 // and events are bound with onChange, onClick, onInput, onReset and onSubmit, which Preact attaches directly to the element
+import type { HTMLAttributes } from "preact";
 import "../../packages/u-listbox/u-listbox";
 import {
 	contentBefore,
@@ -95,7 +96,7 @@ function Listbox({ cfg, patch }: HarnessProps<HarnessConfig>) {
 					)}
 				</button>
 			)}
-			<div {...popoverAttrs(cfg)}>
+			<div {...(popoverAttrs(cfg) as HTMLAttributes<HTMLDivElement>)}>
 				{cfg.input === "inside" && input}
 				<UListbox {...(listboxAttrs(cfg) as CustomElementProps)}>
 					<ul>

@@ -134,7 +134,7 @@ export const pickTests = ({ render }: SuiteContext) => {
 			const box = await norway.boundingBox();
 			if (!box) throw new Error("Option is not rendered");
 
-			await norway.locator("label").click(); // The browser clicks the checkbox
+			await norway.locator("label").click({ force: true }); // The browser clicks the checkbox. Forced, as Playwright treats a <label> with an inert control as inert
 			await expectState(page, { checked: ["no"] });
 			await page.mouse.click(box.x + box.width - 3, box.y + box.height - 3); // In the padding, so <u-listbox> clicks the label
 			await expectState(page, { checked: [] });

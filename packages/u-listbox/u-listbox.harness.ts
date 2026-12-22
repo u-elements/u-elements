@@ -179,7 +179,7 @@ export const listboxAttrs = (cfg: HarnessConfig) => ({
 // Attributes for the <div> around <u-listbox>, which is the popover
 export const popoverAttrs = (cfg: HarnessConfig) => ({
 	id: ids(cfg).popover,
-	popover: cfg.popover ? "auto" : null,
+	popover: cfg.popover ? ("auto" as const) : null,
 });
 
 // Attributes for the filter input, only present when set. An inside input has no <label>, so it is named by aria-label

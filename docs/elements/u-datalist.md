@@ -5,7 +5,7 @@ title: u-datalist
 import { data } from '../filesize.data.ts'
 </script>
 <style>
-  .demo-view input { display: block }
+  .demo-view input:not([type="radio"]):not([type="checkbox"]) { display: block }
 </style>
 
 # &lt;u-datalist&gt; <mark data-badge="HTML"></mark>
